@@ -1,0 +1,6 @@
+node_modules/
+dist/
+target/
+.cargo-cache/
+.npm-cache/
+/src-tauri/gen/schemas/
