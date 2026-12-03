@@ -32,3 +32,35 @@
 | 2026-11-29 | Trace recorder state and target matches in the console for the existing allowlist. | Distinguish an active-state click from an action admitted while paused or off target. Workflow actions remain unchanged. | Implemented. Interactive attribution pending. |
 | 2026-11-29 | Verify replay with the receiving process's counters and report individual guard failures. | Enigo return values and the previous combined guard error cannot establish actual delivery or a geometry-specific stop. | Implemented. Desktop evidence pending. |
 | 2026-11-29 | Keep the feasibility gate open. | The latest evidence leaves the live capture, recording isolation and external replay checks unresolved. | Full development pending user review. |
+
+## Approved production architecture
+
+| ADR | Decision | Rationale | Consequences | Approval | FND-001 status |
+| --- | --- | --- | --- | --- | --- |
+| ADR-001 | Clean Architecture and Ports and Adapters | Keep business rules independent of desktop frameworks. | Define ports in core; place framework and OS integrations at the boundary. | Approved | Platform information port wired. |
+| ADR-002 | Modular monolith application | Keep deployment and local operation simple. | Ship one desktop application with internal module boundaries. | Approved | Workspace composed into one app. |
+| ADR-003 | Platform-independent Rust business core | Test state and policy without the desktop runtime. | Core contains domain types and services; keep OS handles out. | Approved | Idle coordinator and models implemented. |
+| ADR-004 | Windows-first native platform adapters | Focus native validation on Windows 11. | Isolate Windows code; add other adapters only with separate acceptance. | Approved | Windows identification and capability reporting implemented. |
+| ADR-005 | Event-driven recording and replay | Decouple asynchronous input and progress from the UI. | Workers use bounded messages and publish observations. | Approved | Planned. |
+| ADR-006 | Backend-enforced safety and state management | IPC clients cannot be trusted to enforce policy. | Rust owns session and future approval checks. | Approved | Read-only session ownership implemented; feature policies planned. |
+| ADR-007 | Shared React and TypeScript frontend | Keep one UI for supported platforms. | Adapt platform behavior via typed IPC responses. | Approved | Home shell implemented. |
+| ADR-008 | Declarative workflows instead of arbitrary scripts | Restrict execution to auditable action kinds. | Version and validate actions and block unsupported operations. | Approved | Planned. |
+| ADR-009 | Local filesystem storage without a database | Support offline use and portable workflows with fewer components. | Use local files and explicit versioned formats. | Approved | Planned. |
+| ADR-010 | 10-day MVP target within the 20-day deadline | Protect time for Windows hardening and integration. | Treat Day 10 as an internal goal and Day 20 as the hard development deadline. | Approved | Plan recorded. |
+| ADR-011 | Single repository with a Cargo workspace | Keep packages and dependency versions reviewable together. | Coordinate production Rust builds from the root. | Approved | Implemented. |
+| ADR-012 | Three reusable Rust library crates and one Tauri application crate | Assign clear ownership to core, native adapters and infrastructure. | Keep composition in the application crate. | Approved | Crates established. |
+| ADR-013 | One-way dependencies toward showhow-core | Prevent coupling domain rules to integration details. | Adapters depend on core; the app assembles them. | Approved | Implemented. |
+| ADR-014 | Feature-based React frontend organization | Keep related views and view state close together. | Share IPC and wire types outside feature directories. | Approved | Home feature implemented. |
+| ADR-015 | Separate runtime user data from repository source files | Keep captured material out of source control. | Store future application data in an OS-appropriate app data location. | Approved | No workflow storage in this milestone. |
+| ADR-016 | Incremental vertical-slice implementation | Validate each usable path before adding scope. | Build and test end-to-end slices as features are authorized. | Approved | Foundation slice implemented. |
+| ADR-017 | Preserve Day 1 spike outside the production workspace | Keep repeatable feasibility evidence separate. | Exclude its Rust manifests and preserve independent builds. | Approved | Implemented. |
+| ADR-018 | Single authoritative session coordinator | Avoid conflicting lifecycle transitions. | Read session snapshots from one shared Rust owner. | Approved | Idle-only coordinator implemented. |
+| ADR-019 | Rust enums for domain actions and session states | Make valid cases explicit and exhaustively matchable. | Introduce closed, versioned action variants as specifications are finalized. | Approved | Idle enum implemented; action enum planned. |
+| ADR-020 | Manual constructor-based dependency injection using traits | Allow concrete adapters to be substituted in tests. | Construct and inject implementations in the app. | Approved | Platform port injected through AppState::new. |
+| ADR-021 | Bounded event queues and nonblocking native callbacks | Limit memory growth and hook latency. | Define overload behavior and move blocking work to workers. | Approved | Planned. |
+| ADR-022 | Independent cooperative cancellation and emergency stop | Preserve stop behavior even if the WebView stalls. | Workers observe cancellation; native emergency stop operates independently. | Approved | Planned. |
+| ADR-023 | Structured error handling and graceful resource cleanup | Make failures actionable and release resources predictably. | Use stable error codes and cooperative teardown. | Approved | Startup error and normal Tauri lifecycle implemented; worker cleanup planned. |
+| ADR-024 | Deterministic instruction generation without AI | Ensure reproducible offline instructions. | Use templates over validated actions and editable metadata. | Approved | Planned. |
+| ADR-025 | Mock platform adapters for independent core testing | Verify business logic without real desktop input. | Use test doubles for ports where services require them. | Approved | Test platform injected in app DTO test; coordinator tests need no adapter. |
+| ADR-026 | Documentation-as-Code using Markdown, Mermaid and Git | Review design alongside source. | Track editable Markdown and Mermaid sources. | Approved | Implemented. |
+| ADR-027 | Documentation and diagram maintenance as part of Definition of Done | Keep implementation and integration contracts traceable. | Update affected docs and diagrams with each milestone. | Approved | Applied to FND-001. |

@@ -1,0 +1,13 @@
+{
+  "identifier": "foundation",
+  "description": "Read-only foundation commands for the bundled ShowHow WebView.",
+  "local": true,
+  "webviews": [
+    "main"
+  ],
+  "permissions": [
+    "allow-get-app-info",
+    "allow-get-platform-capabilities",
+    "allow-get-session-state"
+  ]
+}

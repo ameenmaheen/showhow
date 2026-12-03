@@ -1,0 +1,8 @@
+[package]
+name = "showhow-platform"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[dependencies]
+showhow-core.workspace = true

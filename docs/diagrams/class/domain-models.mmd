@@ -1,0 +1,29 @@
+classDiagram
+    %% Implemented types. Arrows denote Rust field types.
+    class SessionSnapshot {
+        <<struct>>
+        +SessionState state
+        +u32 revision
+    }
+    class SessionState {
+        <<enumeration>>
+        Idle
+    }
+    class CapabilityStatus {
+        <<enumeration>>
+        Available
+        NotImplemented
+        Unsupported
+        Unavailable
+    }
+    class PlatformCapabilities {
+        <<struct>>
+        +CapabilityStatus recording
+        +CapabilityStatus replay
+        +CapabilityStatus screenshot_capture
+        +CapabilityStatus redaction
+        +CapabilityStatus pdf_export
+        +CapabilityStatus workflow_import
+    }
+    SessionSnapshot --> SessionState : field
+    PlatformCapabilities --> CapabilityStatus : fields

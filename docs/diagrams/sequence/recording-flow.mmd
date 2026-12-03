@@ -1,0 +1,14 @@
+sequenceDiagram
+    %% Solid arrows are calls or notifications; dashed arrows show returns or observations.
+    participant User
+    participant Rust as Coordinator and worker
+    participant OS as Native adapter
+    participant UI as React
+    Note over User,UI: Planned recording flow
+    User->>Rust: Explicit start with chosen target
+    Rust->>OS: Start bounded input intake
+    OS-->>Rust: Allowlisted input notifications
+    Rust-->>UI: Step and session notifications
+    User->>Rust: Explicit stop
+    Rust->>OS: Stop and release listener
+    Rust-->>UI: Review snapshot

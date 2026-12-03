@@ -1,0 +1,14 @@
+stateDiagram-v2
+    [*] --> Idle
+    note right of Idle
+        Planned recording lifecycle
+    end note
+    Idle --> Recording: Explicit start
+    Recording --> Paused: Pause
+    Paused --> Recording: Resume
+    Recording --> Stopping: Stop or error
+    Paused --> Stopping: Stop or error
+    Stopping --> Reviewing: Cleanup and usable capture
+    Stopping --> Failed: Cleanup after failure
+    Reviewing --> Idle: Finish review
+    Failed --> Idle: Acknowledge
