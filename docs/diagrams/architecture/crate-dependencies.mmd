@@ -1,0 +1,9 @@
+flowchart TD
+    %% Arrows point from dependent crate to dependency at compile time.
+    App[showhow-app] --> Core[showhow-core]
+    App --> Platform[showhow-platform]
+    App -.->|Allowed when needed| Infra[showhow-infra]
+    Platform --> Core
+    Infra -.->|Allowed when needed| Core
+    Core --> Serde[Serde]
+    App --> Tauri[Tauri and Serde]

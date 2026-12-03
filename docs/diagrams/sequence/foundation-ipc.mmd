@@ -1,0 +1,21 @@
+sequenceDiagram
+    %% Solid arrows are calls or notifications; dashed arrows show returns or observations.
+    participant Home as Home hook
+    participant IPC as Local Tauri IPC
+    participant State as AppState
+    participant Platform as PlatformInfo
+    participant Core as SessionCoordinator
+    par App information
+        Home->>IPC: get_app_info
+        IPC->>State: Read app information
+        State->>Platform: Read platform name
+        IPC-->>Home: AppInfo
+    and Capability information
+        Home->>IPC: get_platform_capabilities
+        IPC->>Platform: Read via AppState
+        IPC-->>Home: PlatformCapabilities
+    and Session snapshot
+        Home->>IPC: get_session_state
+        IPC->>Core: Read via AppState
+        IPC-->>Home: Idle and revision zero
+    end

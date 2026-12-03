@@ -1,0 +1,18 @@
+sequenceDiagram
+    %% Solid arrows are calls or notifications; dashed arrows show returns or observations.
+    participant User
+    participant Rust as Coordinator and policy
+    participant OS as Windows adapter
+    Note over User,OS: Planned approval-controlled replay
+    User->>Rust: Prepare workflow and target
+    Rust-->>User: Preview validated actions
+    User->>Rust: Explicit approval
+    loop Each approved action
+        Rust->>OS: Revalidate target and focus
+        alt Valid and active
+            Rust->>OS: Dispatch supported action
+        else Mismatch, cancellation or error
+            Rust->>Rust: Stop sequence and clean up
+        end
+    end
+    Note over Rust,OS: Independent emergency signal requests cancellation

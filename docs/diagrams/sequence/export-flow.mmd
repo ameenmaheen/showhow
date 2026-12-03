@@ -1,0 +1,11 @@
+sequenceDiagram
+    %% Solid arrows are calls or notifications; dashed arrows show returns or observations.
+    participant User
+    participant Core as Workflow service
+    participant Infra as Export adapter
+    Note over User,Infra: Planned export flow
+    User->>Core: Request export of reviewed revision
+    Core->>Core: Validate data, image references and destination
+    Core->>Infra: Render PDF or write portable package
+    Infra-->>Core: Result
+    Core-->>User: Completion or structured error

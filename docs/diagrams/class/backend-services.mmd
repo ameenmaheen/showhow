@@ -1,0 +1,26 @@
+classDiagram
+    %% Implemented types. Arrows indicate owned state or return type.
+    class AppState {
+        <<struct>>
+        +new(platform, coordinator) AppState
+        -app_info() AppInfo
+    }
+    class SessionCoordinator {
+        <<struct>>
+        +snapshot() SessionSnapshot
+    }
+    class SessionSnapshot {
+        <<struct>>
+        +SessionState state
+        +u32 revision
+    }
+    class AppInfo {
+        <<struct>>
+        name
+        version
+        platform
+        architecture
+    }
+    AppState *-- SessionCoordinator : owns
+    SessionCoordinator *-- SessionSnapshot : owns
+    AppState --> AppInfo : returns

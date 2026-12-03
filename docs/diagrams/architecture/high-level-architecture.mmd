@@ -1,0 +1,9 @@
+flowchart LR
+    %% Arrows show runtime calls or delegation.
+    Home[React Home] --> Hook[useFoundation]
+    Hook --> Client[IPC client]
+    Client -->|Three snapshot requests| App[ShowHow Tauri commands]
+    App --> State[Managed AppState]
+    State --> Core[SessionCoordinator]
+    State --> Platform[PlatformInfo adapter]
+    App -.->|Planned local infrastructure calls| Infra[Storage and export adapters]

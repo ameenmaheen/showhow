@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ShowHow",
+  "mainBinaryName": "showhow-app",
+  "version": "0.1.0",
+  "identifier": "org.showhow.desktop",
+  "build": {
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "create": false,
+        "title": "ShowHow",
+        "width": 880,
+        "height": 670,
+        "minWidth": 460,
+        "minHeight": 440
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "foundation"
+      ],
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": [
+      "icons/icon.ico"
+    ]
+  }
+}

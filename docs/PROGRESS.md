@@ -1,3 +1,14 @@
+# Production progress
+
+## FND-001 production foundation
+
+- FND-001 is **complete**. Windows 11 desktop acceptance and independent static source review both passed. REC-001 has not started.
+- The application launched and closed normally. No `showhow-app` process remained, and the terminal reported `ShowHow exit code: 0`.
+- Added the root Cargo workspace, three library crates, minimal local Tauri IPC and React Home. The Rust coordinator reports Idle and the capabilities describe current availability.
+- Eight Rust tests passed, with two core tests also passing independently. The workspace metadata check, formatting, Clippy, TypeScript/Vite and offline unbundled Tauri build passed.
+- The 27 approved ADRs and 15 Mermaid sources are recorded. SVG rendering and renderer-backed syntax checks await a local Mermaid renderer.
+- The Day 1 spike and evidence were preserved. See the [implementation report](reports/FND-001_IMPLEMENTATION_REPORT.md) for commands, acceptance checks and remaining risks.
+
 # Feasibility progress
 
 ## Windows spike closure

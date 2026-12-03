@@ -1,0 +1,7 @@
+flowchart TD
+    %% Solid arrows select an adapter. Dotted arrows mean implements a trait.
+    Root[AppState constructor] --> Factory[current_platform]
+    Factory -->|Windows build| Windows[WindowsPlatform]
+    Factory -->|Other build| Unsupported[UnsupportedPlatform]
+    Windows -.-> Port[PlatformInfo trait in showhow-core]
+    Unsupported -.-> Port

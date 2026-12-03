@@ -1,19 +1,17 @@
 # ShowHow
-Free, offline-first desktop application that records a task, turns it into a screenshot-based guide, and shares a reusable, approval-controlled workflow.
 
-## Status
-Planning/bootstrap only. No application code or tested functionality yet. Windows 11 development host, Codex CLI, local Git, prerequisites not inspected. The working product name is ShowHow; the workspace path is undecided.
+ShowHow is a free, offline-first Windows desktop application in development. It will turn recorded desktop tasks into screenshot guides and share approval-controlled workflows in the `.showhow` format.
 
-## Start
-Extract this folder into your chosen workspace. Open PowerShell in that folder and follow BOOTSTRAP.md. Codex should first perform environment inspection and a bounded technical spike, not build the entire product.
+## Current status
 
-## Documents
-- docs/01_IDEA_AND_VISION.md — purpose and use cases
-- docs/02_MARKET_ANALYSIS.md — differentiation and evidence gaps
-- docs/03_PRODUCT_REQUIREMENTS.md — scope and acceptance criteria
-- docs/04_ARCHITECTURE.md — provisional technical design
-- docs/05_DEVELOPMENT_PLAN.md — 20 development days + 3 buffer days
-- docs/DECISIONS.md — decision log
-- docs/FEASIBILITY_REPORT.md — test evidence template
-- docs/PROGRESS.md — handoff and progress
-- AGENTS.md — persistent Codex instructions
+FND-001 provides the production Home shell, three read-only Tauri commands and a Rust-owned Idle session. Recording, replay, capture, redaction, PDF export and workflow interchange are future milestones. Windows 11 is the required target. Windows 10 testing is excluded and Linux X11 may follow Windows acceptance.
+
+Run the built app from the repository root in interactive PowerShell with `Start-Process .\target\debug\showhow-app.exe -Wait`. See the [implementation report](docs/reports/FND-001_IMPLEMENTATION_REPORT.md) for offline build commands and acceptance criteria. Day 1's standalone feasibility code is in `spike/`.
+
+## Documentation
+
+- [Product requirements](docs/03_PRODUCT_REQUIREMENTS.md) and [development plan](docs/05_DEVELOPMENT_PLAN.md)
+- [Architecture](docs/04_ARCHITECTURE.md) and [approved decisions](docs/DECISIONS.md)
+- [Software design](docs/06_SOFTWARE_DESIGN.md), [IPC contracts](docs/07_INTERFACE_SPECIFICATION.md), and [test specification](docs/08_TEST_SPECIFICATION.md)
+- [Progress](docs/PROGRESS.md) and [Day 1 feasibility evidence](docs/FEASIBILITY_REPORT.md)
+- [Production foundation learning guide](docs/learning/01_PRODUCTION_FOUNDATION.md)

@@ -1,0 +1,15 @@
+classDiagram
+    %% Dashed realization arrows show Rust trait implementation.
+    class PlatformInfo {
+        <<trait>>
+        +name()
+        +capabilities() PlatformCapabilities
+    }
+    class WindowsPlatform {
+        <<struct>>
+    }
+    class UnsupportedPlatform {
+        <<struct>>
+    }
+    WindowsPlatform ..|> PlatformInfo : implements
+    UnsupportedPlatform ..|> PlatformInfo : implements

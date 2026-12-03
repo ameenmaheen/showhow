@@ -1,0 +1,6 @@
+flowchart LR
+    %% Arrows show runtime interactions. Dashed arrows are planned.
+    User[Desktop user] -->|Uses| App[ShowHow foundation]
+    App -.->|Planned local workspace files| Files[User application data]
+    App -.->|Planned approved export| Share[PDF or portable workflow recipient]
+    App -.->|Planned controlled interaction| Target[Windows target application]

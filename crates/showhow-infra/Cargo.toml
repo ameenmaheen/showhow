@@ -1,0 +1,5 @@
+[package]
+name = "showhow-infra"
+version.workspace = true
+edition.workspace = true
+publish = false

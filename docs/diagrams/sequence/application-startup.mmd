@@ -1,0 +1,15 @@
+sequenceDiagram
+    %% Solid arrows are calls or notifications; dashed arrows show returns or observations.
+    participant Main as Rust main
+    participant Adapter as Platform factory
+    participant Core as SessionCoordinator
+    participant App as Tauri app
+    participant UI as Bundled React
+    Main->>Adapter: Select compiled target adapter
+    Adapter-->>Main: Boxed PlatformInfo
+    Main->>Core: Construct default Idle coordinator
+    Main->>App: Configure managed state and IPC
+    Main->>App: Create local WebView with navigation policy
+    Main->>App: Enter event loop
+    App->>UI: Serve bundled Home
+    App-->>Main: Event loop returns on exit

@@ -1,0 +1,13 @@
+stateDiagram-v2
+    [*] --> Idle
+    note right of Idle
+        Planned replay lifecycle
+    end note
+    Idle --> AwaitingApproval: Prepare preview
+    AwaitingApproval --> Replaying: Explicit approval
+    AwaitingApproval --> Idle: Declined or cancelled
+    Replaying --> Paused: Pause
+    Paused --> Replaying: Resume after revalidation
+    Replaying --> Stopping: Complete, cancel, mismatch or error
+    Paused --> Stopping: Cancel or emergency stop
+    Stopping --> Idle: Cleanup complete
