@@ -15,7 +15,7 @@ use windows_sys::Win32::{
 const MAX_TARGETS: usize = 128;
 const MAX_VISITED: usize = 512;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Identity {
     handle: usize,
     pub pid: u32,

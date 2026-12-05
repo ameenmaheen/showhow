@@ -3,6 +3,8 @@ sequenceDiagram
     participant IPC as Tauri
     participant Core as RecordingService
     participant Native as Windows worker adapter
+    participant Capture as Background capture worker
+    participant XCap as XCap window capture
     UI->>IPC: Discover and select an opaque target ID
     UI->>IPC: Start with target ID, Idle revision and replacement approval if needed
     IPC->>Core: Reserve session
@@ -15,6 +17,20 @@ sequenceDiagram
         Native-->>Core: Event-time admitted samples or control
         Core-->>UI: Progress notification
         UI->>IPC: Read authoritative snapshot and draft
+    end
+    opt Opt-in capture on eligible newest accepted action
+        Core->>Capture: Bounded session and action request
+        Capture->>Native: Prepare and verify selected window
+        Native->>Core: Check session, revision, newest action, expiry and shutdown
+        Core-->>Native: Authorization decision; coordinator mutex released
+        alt Authorized at the final check
+            Native->>XCap: Capture window
+            XCap-->>Native: Frame or error
+            Native-->>Capture: Revalidated frame or failure
+            Capture-->>Core: Recheck authorization and install only a current result
+        else Invalidated or expired
+            Native-->>Capture: Skip without entering XCap
+        end
     end
     UI->>IPC: Stop with session ID and revision
     Note over Core,Native: Native F9 can request stop independently

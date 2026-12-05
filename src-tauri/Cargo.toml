@@ -12,6 +12,7 @@ tauri = { version = "=2.13.0", features = [] }
 serde.workspace = true
 showhow-core.workspace = true
 showhow-platform.workspace = true
+showhow-infra = { path = "../crates/showhow-infra" }
 
 [dev-dependencies]
 serde_json.workspace = true

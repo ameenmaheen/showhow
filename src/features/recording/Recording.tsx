@@ -1,8 +1,12 @@
+import { useState } from 'react';
+import { CapturePreview, captureLabel } from './CapturePreview';
 import type { useRecording } from './useRecording';
 
 export function Recording({ workspace }: { workspace: ReturnType<typeof useRecording> }) {
   const { session, draft, targets, selected, select, busy, error, connectionError,
-    refresh, start, control, draftReady, confirmation, cancelReplacement, confirmReplacement } = workspace;
+    refresh, start, control, draftReady, confirmation, cancelReplacement, confirmReplacement,
+    screenshots, changeScreenshots } = workspace;
+  const [openImage, setOpenImage] = useState<{ session: number; id: string }>();
   const phase = connectionError ? undefined : session?.state;
   return (
     <main id="recording">
@@ -23,6 +27,13 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
           </label>
           <button type="button" disabled={busy || !selected || phase !== 'idle' || !draftReady || confirmation} onClick={start}>Start recording</button>
         </div>
+        <p>
+          <label><input type="checkbox" checked={screenshots} disabled={busy || phase !== 'idle'}
+            aria-describedby="capture-privacy" onChange={(event) => changeScreenshots(event.target.checked)} />
+            Capture screenshots after recorded actions
+          </label>
+        </p>
+        <p id="capture-privacy">Screenshots may contain sensitive information. Review them before sharing. Preview images stay in memory.</p>
         {confirmation && (
           <div role="group" aria-label="Draft replacement confirmation">
             <p>Replace the current draft when the new recording starts?</p>
@@ -54,11 +65,17 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
         {!draft?.actions.length && <p>No actions to review.</p>}
         {!!draft?.actions.length && (
           <ol className="action-list">
-            {draft.actions.map(({ sequence, action, instruction, elapsedMs }) => (
+            {draft.actions.map(({ sequence, action, instruction, elapsedMs, capture }) => (
               <li key={sequence}>
                 {instruction} <small>{elapsedMs} ms</small>
                 {'point' in action && <small> · ({action.point.x}, {action.point.y}) in {action.point.width} × {action.point.height}</small>}
                 {action.type === 'scroll' && <small> · {action.delta} wheel units</small>}
+                {capture && <div><small>{captureLabel(capture)}</small></div>}
+                {capture?.status === 'captured' && (
+                  openImage?.session === draft.sessionId && openImage.id === capture.imageId
+                    ? <CapturePreview sessionId={draft.sessionId} imageId={capture.imageId} close={() => setOpenImage(undefined)} />
+                    : <button type="button" onClick={() => setOpenImage({ session: draft.sessionId, id: capture.imageId })}>Show screenshot</button>
+                )}
               </li>
             ))}
           </ol>

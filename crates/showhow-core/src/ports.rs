@@ -18,6 +18,12 @@ pub trait InputListener {
     /// Displays the native status before arming and updates it on state/count changes.
     fn indicate(&mut self, state: crate::SessionState, count: usize) -> Result<(), AppError>;
     fn close(&mut self) -> Result<(), AppError>;
+    fn screenshot(
+        &self,
+        _: Action,
+    ) -> Result<Box<dyn crate::ScreenshotCapture>, crate::CaptureFailure> {
+        Err(crate::CaptureFailure::Unavailable)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

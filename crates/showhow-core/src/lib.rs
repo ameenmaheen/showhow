@@ -1,11 +1,16 @@
 //! Platform-independent ShowHow state and ports.
 
+mod capture;
 mod coordinator;
 mod domain;
 mod error;
 mod ports;
 mod recording;
 
+pub use capture::{
+    CaptureAuthorization, CaptureFailure, CaptureState, EncodedPreview, MAX_FRAME_SIDE,
+    ScreenshotCapture, ScreenshotEncoder, ScreenshotFrame,
+};
 pub use coordinator::SessionCoordinator;
 pub use domain::*;
 pub use error::AppError;

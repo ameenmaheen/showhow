@@ -19,6 +19,7 @@ export function useRecording() {
   const [approval, setApproval] = useState<{ revision: number; target: string }>();
   const [targets, setTargets] = useState<RecordingTarget[]>([]);
   const [selected, select] = useState('');
+  const [screenshots, setScreenshots] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [connectionError, setConnectionError] = useState(false);
@@ -28,7 +29,8 @@ export function useRecording() {
   function accept(next: SessionSnapshot) {
     const previous = latest.current;
     if (previous && (next.revision < previous.revision ||
-      (next.revision === previous.revision && (next.actionCount ?? 0) < (previous.actionCount ?? 0)))) return false;
+      (next.revision === previous.revision && ((next.actionCount ?? 0) < (previous.actionCount ?? 0) ||
+        (next.contentRevision ?? 0) < (previous.contentRevision ?? 0))))) return false;
     latest.current = next;
     setSession(next);
     return true;
@@ -49,12 +51,12 @@ export function useRecording() {
       try {
         const next = await getSessionState();
         if (disposed || !accept(next)) return;
-        const key = `${next.revision}:${next.actionCount ?? 0}`;
+        const key = `${next.revision}:${next.actionCount ?? 0}:${next.contentRevision ?? 0}`;
         if (key !== draftKey) {
           const found = await getRecordingDraft();
           if (!disposed && accept(found.snapshot)) {
             setReview({ revision: found.snapshot.revision, draft: found.draft });
-            draftKey = `${found.snapshot.revision}:${found.snapshot.actionCount ?? 0}`;
+            draftKey = `${found.snapshot.revision}:${found.snapshot.actionCount ?? 0}:${found.snapshot.contentRevision ?? 0}`;
           }
         }
         if (!disposed) setConnectionError(false);
@@ -114,7 +116,8 @@ export function useRecording() {
       return;
     }
     return request(async () => {
-      accept(await startRecording(selected, current.revision, false));
+      accept(await startRecording(selected, current.revision, false, screenshots));
+      setScreenshots(false);
     });
   }
 
@@ -122,7 +125,8 @@ export function useRecording() {
     if (!confirmation || !approval) return;
     setApproval(undefined);
     return request(async () => {
-      accept(await startRecording(approval.target, approval.revision, true));
+      accept(await startRecording(approval.target, approval.revision, true, screenshots));
+      setScreenshots(false);
     });
   }
 
@@ -146,5 +150,6 @@ export function useRecording() {
     session, draft: activeReview && draft?.sessionId !== session.sessionId ? null : draft, draftReady,
     targets, selected, select: choose, busy, error, connectionError, refresh, start, control,
     confirmation, cancelReplacement: () => setApproval(undefined), confirmReplacement,
+    screenshots, changeScreenshots: (enabled: boolean) => { setApproval(undefined); setScreenshots(enabled); },
   };
 }

@@ -13,6 +13,10 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod screenshots;
+
+use screenshots::{CaptureJob, CaptureWorker, MAX_CAPTURE_AGE};
+
 const CONTROL_CAPACITY: usize = 8;
 const MAX_DURATION: Duration = Duration::from_secs(15 * 60);
 const PUMP_INTERVAL: Duration = Duration::from_millis(8);
@@ -37,6 +41,7 @@ struct Shared {
     exclusion: Arc<dyn SessionLock>,
     events: Arc<dyn RecordingEvents>,
     closing: AtomicBool,
+    capture: std::sync::OnceLock<CaptureWorker>,
 }
 
 pub struct RecordingService {
@@ -66,10 +71,27 @@ impl RecordingService {
                 exclusion,
                 events,
                 closing: AtomicBool::new(false),
+                capture: std::sync::OnceLock::new(),
             }),
             catalog,
             worker: Mutex::new(None),
         }
+    }
+
+    pub fn with_screenshots(self, encoder: Arc<dyn crate::ScreenshotEncoder>) -> Self {
+        if let Ok(worker) = CaptureWorker::spawn(Arc::downgrade(&self.shared), encoder) {
+            let _ = self.shared.capture.set(worker);
+        }
+        self
+    }
+
+    pub fn preview(&self, session: SessionId, image_id: &str) -> Result<Arc<[u8]>, AppError> {
+        if image_id.len() > 48 {
+            return Err(AppError::PREVIEW_UNAVAILABLE);
+        }
+        lock(&self.shared.coordinator)
+            .preview(session, image_id)
+            .ok_or(AppError::PREVIEW_UNAVAILABLE)
     }
 
     pub fn snapshot(&self) -> SessionSnapshot {
@@ -96,6 +118,19 @@ impl RecordingService {
         revision: u64,
         replace_draft: bool,
     ) -> Result<SessionSnapshot, AppError> {
+        self.start_with_capture(target, revision, replace_draft, false)
+    }
+
+    pub fn start_with_capture(
+        &self,
+        target: TargetId,
+        revision: u64,
+        replace_draft: bool,
+        screenshots: bool,
+    ) -> Result<SessionSnapshot, AppError> {
+        if screenshots && self.shared.capture.get().is_none() {
+            return Err(AppError::CAPTURE_UNAVAILABLE);
+        }
         if target.0.is_empty() || target.0.len() > 64 {
             return Err(AppError::INVALID_TARGET);
         }
@@ -122,7 +157,7 @@ impl RecordingService {
             .spawn(move || {
                 // An unexpected unwind cannot prove teardown. Keep this process reserved.
                 if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    shared.run(id, target, receiver)
+                    shared.run(id, target, receiver, screenshots)
                 }))
                 .is_err()
                 {
@@ -242,7 +277,7 @@ impl Shared {
         false
     }
 
-    fn run(&self, id: SessionId, target: TargetId, requests: Receiver<Request>) {
+    fn run(&self, id: SessionId, target: TargetId, requests: Receiver<Request>, screenshots: bool) {
         let mut lease = match self.exclusion.acquire() {
             Ok(lease) => lease,
             Err(error) => {
@@ -259,7 +294,7 @@ impl Shared {
                 let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     listener
                         .initialize()
-                        .and_then(|()| self.collect(id, &mut *listener, requests))
+                        .and_then(|()| self.collect(id, &mut *listener, requests, screenshots))
                 }))
                 .unwrap_or(Err(AppError::INTERNAL));
                 self.begin_stop(outcome);
@@ -284,6 +319,7 @@ impl Shared {
         id: SessionId,
         listener: &mut dyn InputListener,
         requests: Receiver<Request>,
+        screenshots: bool,
     ) -> Result<(), AppError> {
         listener.validate_target()?;
         if self.closing.load(Ordering::Acquire) || self.process_request(listener, &requests)? {
@@ -305,6 +341,7 @@ impl Shared {
         self.events
             .publish(RecordingEvent::SessionChanged(self.snapshot()));
         let started = Instant::now();
+        let mut expiry = None;
 
         loop {
             if started.elapsed() >= MAX_DURATION {
@@ -315,10 +352,25 @@ impl Shared {
                 && self.snapshot().state == SessionState::Recording;
             let batch = listener.poll(accepting);
             let mut changed = false;
+            let mut latest = None;
+            if let Some((key, observed)) = expiry
+                && Instant::now().saturating_duration_since(observed) >= MAX_CAPTURE_AGE
+            {
+                lock(&self.coordinator).complete_capture(key, Err(crate::CaptureFailure::Expired));
+                expiry = None;
+            }
             for sample in batch.actions {
-                changed |= lock(&self.coordinator)
+                let (action, observed) = (sample.action, sample.observed_at);
+                let mut coordinator = lock(&self.coordinator);
+                if coordinator
                     .record(id, started, sample)
-                    .map_err(|error| batch.fault.unwrap_or(error))?;
+                    .map_err(|error| batch.fault.unwrap_or(error))?
+                {
+                    changed = true;
+                    if screenshots {
+                        latest = Some((coordinator.authorize_capture(id), action, observed));
+                    }
+                }
             }
             if let Some(error) = batch.fault {
                 return Err(error);
@@ -341,6 +393,26 @@ impl Shared {
             }
             if self.process_request(listener, &requests)? {
                 return Ok(());
+            }
+            if let Some((key, action, observed)) = latest
+                && lock(&self.coordinator).capture_pending(key)
+            {
+                let submit = listener.screenshot(action).and_then(|source| {
+                    let worker = self
+                        .capture
+                        .get()
+                        .ok_or(crate::CaptureFailure::Unavailable)?;
+                    worker.submit(CaptureJob {
+                        key,
+                        observed,
+                        source,
+                    })
+                });
+                if let Err(error) = submit {
+                    lock(&self.coordinator).complete_capture(key, Err(error));
+                } else {
+                    expiry = Some((key, observed));
+                }
             }
             thread::sleep(PUMP_INTERVAL);
         }

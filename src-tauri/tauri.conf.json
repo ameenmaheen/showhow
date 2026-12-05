@@ -24,7 +24,7 @@
       "capabilities": [
         "foundation"
       ],
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'"
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'"
     }
   },
   "bundle": {

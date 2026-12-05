@@ -17,11 +17,12 @@ Status values are `available` for implemented and usable, `notImplemented` for a
 | Command | Request and response |
 | --- | --- |
 | `discover_recording_targets` | No arguments. Returns up to 128 `{ id, displayName }` entries. Refresh replaces earlier target tokens. |
-| `start_recording` | `{ targetId, revision, replaceDraft }` at Idle. A nonempty draft requires explicit `replaceDraft: true` at its current Idle revision. Returns Starting. Setup failure populates snapshot `error` and preserves the previous draft. |
+| `start_recording` | `{ targetId, revision, replaceDraft, screenshots }` at Idle. A nonempty draft requires explicit `replaceDraft: true` at its current Idle revision. The boolean screenshots is explicit for each session and defaults off in React. Returns Starting. Setup failure populates snapshot `error` and preserves the previous draft. |
 | `pause_recording`, `resume_recording`, `stop_recording` | `{ command: { sessionId, revision } }`. Returns the resulting authoritative snapshot. Stop can return Stopping while cleanup runs. |
-| `get_recording_draft` | No arguments. Returns an atomic `{ snapshot, draft }`; the draft is nullable and bounded to 1,000 actions. |
+| `get_recording_draft` | No arguments. Returns an atomic `{ snapshot, draft }`; the draft is nullable and bounded to 1,000 actions. Screenshot metadata can be pending, captured, skipped or failed. |
+| `get_screenshot_preview` | `{ sessionId, imageId }`. Returns at most 512 KiB of binary PNG for an image in the current draft. Invalid, removed and foreign identifiers return `preview_unavailable`. |
 
-The coordinator advances revision on every transition across all sessions in a process. Action counts only increase within a Recording revision. A draft includes its session ID, ordered actions, and a nullable outcome. An incomplete outcome carries an error. Commands reject stale session IDs and revisions. A control that is not acknowledged within two seconds reports `control_timeout`. Query current state after a timeout. A snapshot can carry an `error` until a new reservation. Its first terminal error survives cleanup retries.
+The coordinator advances lifecycle revision on every transition across all sessions in a process. Capture updates advance `contentRevision` and do not invalidate control commands. Snapshots never include pixel bytes. Preview fetches can use local blob image URLs in the main WebView. Action counts only increase within a Recording revision. A draft includes its session ID, ordered actions, and a nullable outcome. An incomplete outcome carries an error. Commands reject stale session IDs and revisions. A control that is not acknowledged within two seconds reports `control_timeout`. Query current state after a timeout. A snapshot can carry an `error` until a new reservation. Its first terminal error survives cleanup retries.
 
 Implemented notifications target the local main WebView. `showhow:session-changed` and `showhow:recording-progress` carry a snapshot. `showhow:operation-failed` carries `{ snapshot, error }`. The frontend refreshes snapshots on session notifications and uses periodic queries to recover from missed notifications. It compares revisions and action counts before accepting a response.
 
@@ -49,4 +50,4 @@ Events are notifications. Consumers use authoritative backend snapshots for reco
 | `showhow:export-progress` | Operation ID, phase and optional completion count |
 | `showhow:capabilities-changed` | Capability snapshot and capability revision |
 
-REC-001 registers only the implemented foundation and recording commands.
+CAP-001 adds only the current-draft preview command to the implemented foundation and recording commands.

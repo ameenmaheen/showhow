@@ -3,9 +3,9 @@ stateDiagram-v2
     Idle --> Starting: Explicit start with Idle revision
     Starting --> Recording: Hooks and indicator ready, activate draft
     Starting --> Stopping: Startup failure or cancellation
-    Recording --> Paused: Pause
+    Recording --> Paused: Pause and invalidate pending capture
     Paused --> Recording: Resume after target validation
-    Recording --> Stopping: Stop or terminal failure
+    Recording --> Stopping: Stop or terminal failure; invalidate pending capture
     Paused --> Stopping: Stop or terminal failure
     Stopping --> Stopping: Block start while cleanup retries
     Stopping --> Idle: Hooks closed and lease released

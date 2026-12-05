@@ -10,11 +10,13 @@ impl PlatformInfo for WindowsPlatform {
     fn capabilities(&self) -> PlatformCapabilities {
         PlatformCapabilities {
             recording: CapabilityStatus::Available,
+            screenshot_capture: CapabilityStatus::Available,
             ..super::capability_report(CapabilityStatus::NotImplemented)
         }
     }
 }
 
+mod capture;
 mod catalog;
 mod exclusion;
 mod indicator;

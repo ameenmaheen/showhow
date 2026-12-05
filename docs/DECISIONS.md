@@ -72,3 +72,15 @@ The locked rdev 0.5.3 Windows listener installs process-global callback state, t
 ## REC-001-FIX review corrections
 
 The recording worker owns a small Win32 status window with no WebView capabilities. Readiness is required before activating the draft. This keeps the indicator lifecycle on the hook owner thread and avoids focus-dependent UI status. Draft replacement uses the current Idle revision and an explicit approval bit. Startup errors remain on the session snapshot. The first known terminal fault takes priority over clean completion. These corrections preserve ADR-001 through ADR-027.
+
+## CAP-001 implementation decisions
+
+Use the pinned XCap 0.9.11 Windows Graphics Capture feature for window-only capture. Day 1 validated XCap using its GDI backend, which can fall back to a device-context blit. Production selects CreateForWindow and does not call the monitor API. Verify geometry, physical pixels, foreground and identity before and after. Reject indicator overlap independently of display affinity. Interactive acceptance of the WGC path is pending.
+
+Use a 90 ms settle period, a 750 ms freshness cutoff, one capture worker, two waiting jobs and per-draft preview limits. New actions supersede pending requests. Session transitions invalidate pending results. A blocked XCap operation cannot hold the recording mutex or delay shutdown. Keep previews memory-only, allow explicit opt-in each session and validate preview IDs against the current draft. No ADR is replaced.
+
+## CAP-001-FIX review decisions
+
+CAP-R01 adds a read-only authorization port to the capture worker. The adapter checks after native preparation and immediately before invoking XCap. The check holds the coordinator mutex only while reading the current request state. It does not atomically cancel a concurrent native call, and stale results are still discarded. Queue and memory policies remain in force.
+
+CAP-R02 is deferred. Production redaction and PDF export require bounded higher-quality screenshots retained separately from review thumbnails.

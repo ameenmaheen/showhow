@@ -199,6 +199,15 @@ impl InputListener for Listener {
         Ok(())
     }
 
+    fn screenshot(
+        &self,
+        action: Action,
+    ) -> Result<Box<dyn showhow_core::ScreenshotCapture>, showhow_core::CaptureFailure> {
+        self.validate_target()
+            .map_err(|_| showhow_core::CaptureFailure::TargetChanged)?;
+        super::capture::WindowCapture::prepare(self.target, action, self.indicator.hwnd())
+    }
+
     fn close(&mut self) -> Result<(), AppError> {
         CALLBACK.with_borrow_mut(|slot| *slot = None);
         self.indicator.stopping();

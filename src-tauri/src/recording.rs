@@ -2,7 +2,7 @@ use crate::foundation::AppState;
 use serde::Serialize;
 use showhow_core::{
     AppError, RecordingControl, RecordingDraft, RecordingEvent, RecordingEvents, RecordingService,
-    RecordingTarget, SessionCommand, SessionSnapshot, TargetId,
+    RecordingTarget, SessionCommand, SessionId, SessionSnapshot, TargetId,
 };
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, EventTarget, State};
@@ -66,8 +66,9 @@ pub fn start_recording(
     target_id: TargetId,
     revision: u64,
     replace_draft: bool,
+    screenshots: bool,
 ) -> Result<SessionSnapshot, AppError> {
-    service(&state)?.start(target_id, revision, replace_draft)
+    service(&state)?.start_with_capture(target_id, revision, replace_draft, screenshots)
 }
 
 async fn control(
@@ -117,6 +118,16 @@ pub fn get_recording_draft(state: State<'_, AppState>) -> Result<RecordingReview
     Ok(RecordingReview { snapshot, draft })
 }
 
+#[tauri::command]
+pub fn get_screenshot_preview(
+    state: State<'_, AppState>,
+    session_id: SessionId,
+    image_id: String,
+) -> Result<tauri::ipc::Response, AppError> {
+    let bytes = service(&state)?.preview(session_id, &image_id)?;
+    Ok(tauri::ipc::Response::new(bytes.to_vec()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,6 +155,22 @@ mod tests {
         })?;
         assert_eq!(wire["snapshot"]["error"]["code"], "indicator_failed");
         assert!(wire["draft"].is_null());
+        Ok(())
+    }
+
+    #[test]
+    fn capture_metadata_wire_exposes_opaque_id_without_pixels() -> serde_json::Result<()> {
+        let state = showhow_core::CaptureState::Captured {
+            image_id: "opaque".into(),
+            width: 640,
+            height: 360,
+        };
+        assert_eq!(
+            to_value(state)?,
+            json!({
+                "status": "captured", "imageId": "opaque", "width": 640, "height": 360,
+            })
+        );
         Ok(())
     }
 

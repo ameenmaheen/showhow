@@ -42,3 +42,5 @@ select { max-width: 100%; color: inherit; background: white; padding: .4rem; fon
 button:disabled { opacity: .55; cursor: default; }
 .action-list { max-height: 18rem; overflow: auto; padding-left: 2rem; }
 .action-list li { padding: .2rem 0; }
+
+.capture-preview { display: block; max-width: 100%; height: auto; margin-top: .5rem; }

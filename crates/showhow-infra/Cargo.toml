@@ -3,3 +3,7 @@ name = "showhow-infra"
 version.workspace = true
 edition.workspace = true
 publish = false
+
+[dependencies]
+showhow-core = { path = "../showhow-core" }
+image = { version = "=0.25.10", default-features = false, features = ["png"] }

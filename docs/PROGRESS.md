@@ -1,5 +1,24 @@
 # Production progress
 
+## 2026-12-05 checkpoint
+
+- ChatGPT independently verified that CAP-R01 is addressed in source. The original CAP-T01 desktop check passed. Corrected-build Windows 11 acceptance and CAP-001 milestone acceptance remain pending.
+- Prior Codex verification passed 42 workspace tests, 27 isolated core tests, formatting, Clippy, workspace boundaries, TypeScript/Vite and the offline Tauri debug build.
+- Resume with the corrected-build checklist in the [CAP-001-FIX report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md). Check preview association and isolation, indicator exclusion, pause/resume/stop, supersession, target loss and shutdown.
+- CAP-R02 remains pending before production redaction and PDF export. Retain bounded higher-quality screenshot assets separately from the thumbnails.
+
+## CAP-001-FIX authorization correction
+
+- ChatGPT reviewed the original CAP-001 source and identified a mandatory final authorization check. The user passed CAP-T01 for live window capture, preview rendering and action association on that build.
+- CAP-R01 now checks session authorization at the native call boundary. The seven new regressions passed, for 42 workspace tests and 27 isolated core tests. Corrected-source review passed. Targeted desktop checks remain pending.
+- CAP-R02 remains deferred. Retain bounded higher-quality assets separately from thumbnails before production redaction and PDF export. [Correction report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md)
+
+## CAP-001 screenshot capture
+
+- Implemented on `feature/screenshot-capture` from the local REC-001 milestone. The original CAP-T01 desktop check passed. The corrected-build desktop checklist and milestone acceptance remain pending.
+- Codex verification passed 35 workspace tests, 20 isolated core tests, formatting, Clippy, workspace boundaries, TypeScript/Vite and the offline Tauri debug build.
+- Optional post-action capture uses a bounded worker and a guarded XCap Windows window. Preview bytes remain in memory and are fetched separately from snapshots. [CAP-001 implementation report](reports/CAP-001_IMPLEMENTATION_REPORT.md)
+
 ## REC-001-FIX independent review corrections
 
 - REC-001 is accepted. ChatGPT corrected-source review passed. The user passed all six REC-001-FIX Windows 11 checks. Prior Codex verification passed 25 workspace and 13 isolated core tests, formatting, Clippy, workspace boundaries and both frontend and desktop builds.

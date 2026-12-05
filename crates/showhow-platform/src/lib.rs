@@ -41,10 +41,10 @@ mod tests {
         assert_eq!(platform.name(), "windows");
         let capabilities = platform.capabilities();
         assert_eq!(capabilities.recording, CapabilityStatus::Available);
+        assert_eq!(capabilities.screenshot_capture, CapabilityStatus::Available);
         assert!(
             [
                 capabilities.replay,
-                capabilities.screenshot_capture,
                 capabilities.redaction,
                 capabilities.pdf_export,
                 capabilities.workflow_import,

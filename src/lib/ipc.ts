@@ -11,8 +11,10 @@ export const getSessionState = () => invoke<SessionSnapshot>('get_session_state'
 export const discoverRecordingTargets = () => invoke<RecordingTarget[]>('discover_recording_targets');
 export const getRecordingDraft = () =>
   invoke<{ snapshot: SessionSnapshot; draft: RecordingDraft | null }>('get_recording_draft');
-export const startRecording = (targetId: string, revision: number, replaceDraft: boolean) =>
-  invoke<SessionSnapshot>('start_recording', { targetId, revision, replaceDraft });
+export const startRecording = (targetId: string, revision: number, replaceDraft: boolean, screenshots: boolean) =>
+  invoke<SessionSnapshot>('start_recording', { targetId, revision, replaceDraft, screenshots });
+export const getScreenshotPreview = (sessionId: number, imageId: string) =>
+  invoke<ArrayBuffer>('get_screenshot_preview', { sessionId, imageId });
 export const pauseRecording = (command: SessionCommand) =>
   invoke<SessionSnapshot>('pause_recording', { command });
 export const resumeRecording = (command: SessionCommand) =>

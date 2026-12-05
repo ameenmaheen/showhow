@@ -21,11 +21,19 @@ See the [implementation report](reports/FND-001_IMPLEMENTATION_REPORT.md) for ac
 
 Automated coverage includes session transitions, duplicate and stale commands, target validation and loss, filtering, ordering, overflow, exclusion, failed teardown, repeated starts, error serialization, typed IPC and workspace boundaries. Windows adapter tests exercise key classification, wheel payload conversion and wrap-safe admission timestamps without starting desktop hooks.
 
-Windows 11 desktop acceptance **PASS**, user-confirmed for all 14 checks in the [REC-001 implementation report](reports/REC-001_IMPLEMENTATION_REPORT.md). Live recording, input filtering, stop and repeated start, cross-process exclusion, and closure during active recording all passed. The user confirmed normal process termination with no remaining ShowHow processes. This desktop evidence is separate from the prior automated verification. Independent static source review is pending.
+Windows 11 desktop acceptance **PASS**, user-confirmed for all 14 checks in the [REC-001 implementation report](reports/REC-001_IMPLEMENTATION_REPORT.md). Live recording, input filtering, stop and repeated start, cross-process exclusion, and closure during active recording all passed. The user confirmed normal process termination with no remaining ShowHow processes. This desktop evidence is separate from the prior automated verification. The original review was conditional. Corrected-source review passed as recorded below.
 
 ## REC-001-FIX verification
 
 Mock regression cases cover draft retention after startup failure, explicit revision-bound replacement, indicator startup rejection, pending stop versus target loss or batch fault, and cancellation during failed cleanup. Windows 11 acceptance **PASS**, user-confirmed across basic recording, draft protection, native indicator, synchronized session state, target loss, and cleanup/restart. Active close returned exit code 0 with no remaining process. The next Complete draft contained exactly one F8. The indicator was absent from the tested ordinary Windows screenshot. ChatGPT corrected-source review **PASS**. The separate prior Codex results recorded 25 workspace and 13 isolated core tests passing. The original 14 user-confirmed results apply to the pre-fix REC-001 build. See the [REC-001-FIX report](reports/REC-001-FIX_IMPLEMENTATION_REPORT.md) for actual commands and the desktop checklist.
+
+## CAP-001 verification
+
+Automated tests cover authorized accepted-action scheduling, disabled and rejected input, pending cancellation, stale sequence and draft results, failures, queue and byte limits, current-draft preview lookup, metadata wire encoding and Windows geometry predicates. The user passed CAP-T01 on the original build, observing live WGC captures, preview rendering and correct action association. The remaining desktop checks are pending on the corrected build. See the [CAP-001 report](reports/CAP-001_IMPLEMENTATION_REPORT.md) for commands and the fixture.
+
+## CAP-001-FIX verification
+
+Seven gated tests cover target-loss cancellation, pause and resume, stop, supersession, expiry, shutdown before teardown and stale in-flight completion. They simulate native preparation and count mock native starts. Targeted desktop acceptance remains pending. [CAP-001-FIX implementation report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md)
 
 ## Deferred product acceptance
 

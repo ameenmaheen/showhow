@@ -7,6 +7,14 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub const CAPTURE_UNAVAILABLE: Self = Self::new(
+        "capture_unavailable",
+        "Screenshot capture is unavailable. Recording can start with screenshots disabled.",
+    );
+    pub const PREVIEW_UNAVAILABLE: Self = Self::new(
+        "preview_unavailable",
+        "This screenshot is unavailable in the current draft.",
+    );
     pub const REPLACE_REQUIRED: Self = Self::new(
         "draft_confirmation_required",
         "Confirm replacement of the current draft before starting.",

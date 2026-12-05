@@ -1,14 +1,20 @@
+use crate::capture::{
+    CaptureFailure, CaptureKey, CaptureState, EncodedPreview, MAX_IMAGE_BYTES, MAX_PREVIEW_BYTES,
+    MAX_PREVIEWS,
+};
 use crate::{
     AppError, InputSample, RecordedAction, RecordingDraft, RecordingOutcome, SessionCommand,
     SessionId, SessionSnapshot, SessionState,
 };
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 
 pub const MAX_ACTIONS: usize = 1000;
 
 pub struct SessionCoordinator {
     snapshot: SessionSnapshot,
     draft: Option<RecordingDraft>,
+    previews: Vec<Arc<[u8]>>,
+    preview_bytes: usize,
 }
 
 impl Default for SessionCoordinator {
@@ -19,9 +25,12 @@ impl Default for SessionCoordinator {
                 revision: 0,
                 session_id: None,
                 action_count: 0,
+                content_revision: 0,
                 error: None,
             },
             draft: None,
+            previews: Vec::new(),
+            preview_bytes: 0,
         }
     }
 }
@@ -63,6 +72,9 @@ impl SessionCoordinator {
     }
 
     pub(crate) fn activate(&mut self, id: SessionId) {
+        self.previews.clear();
+        self.preview_bytes = 0;
+        self.snapshot.content_revision += 1;
         self.draft = Some(RecordingDraft {
             session_id: id,
             actions: Vec::new(),
@@ -81,6 +93,9 @@ impl SessionCoordinator {
     }
 
     pub(crate) fn transition(&mut self, state: SessionState) {
+        if self.snapshot.state == SessionState::Recording && state != SessionState::Recording {
+            self.skip_pending(CaptureFailure::Cancelled);
+        }
         self.snapshot.state = state;
         self.snapshot.revision += 1;
     }
@@ -97,6 +112,7 @@ impl SessionCoordinator {
         {
             return Ok(false);
         }
+        self.skip_pending(CaptureFailure::Superseded);
         let draft = self.draft.as_mut().ok_or(AppError::INTERNAL)?;
         if draft.actions.len() >= MAX_ACTIONS {
             return Err(AppError::ACTION_LIMIT);
@@ -110,9 +126,109 @@ impl SessionCoordinator {
                 .as_millis() as u64,
             action: sample.action,
             instruction: sample.action.instruction().into(),
+            capture: None,
         });
         self.snapshot.action_count = draft.actions.len();
         Ok(true)
+    }
+
+    fn skip_pending(&mut self, reason: CaptureFailure) {
+        if let Some(action) = self
+            .draft
+            .as_mut()
+            .and_then(|draft| draft.actions.last_mut())
+            && matches!(action.capture, Some(CaptureState::Pending))
+        {
+            action.capture = Some(CaptureState::Skipped { reason });
+            self.snapshot.content_revision += 1;
+        }
+    }
+
+    pub(crate) fn authorize_capture(&mut self, id: SessionId) -> CaptureKey {
+        let key = CaptureKey {
+            session: id,
+            sequence: self.snapshot.action_count,
+            revision: self.snapshot.revision,
+        };
+        if let Some(action) = self
+            .draft
+            .as_mut()
+            .and_then(|draft| draft.actions.last_mut())
+        {
+            action.capture = Some(CaptureState::Pending);
+            self.snapshot.content_revision += 1;
+        }
+        key
+    }
+
+    pub(crate) fn capture_pending(&self, key: CaptureKey) -> bool {
+        self.snapshot.state == SessionState::Recording
+            && self.snapshot.session_id == Some(key.session)
+            && self.snapshot.revision == key.revision
+            && self.snapshot.action_count == key.sequence
+            && self
+                .draft
+                .as_ref()
+                .and_then(|draft| draft.actions.last())
+                .is_some_and(|action| matches!(action.capture, Some(CaptureState::Pending)))
+    }
+
+    pub(crate) fn complete_capture(
+        &mut self,
+        key: CaptureKey,
+        result: Result<EncodedPreview, CaptureFailure>,
+    ) {
+        if !self.capture_pending(key) {
+            return;
+        }
+        let Some(action) = self
+            .draft
+            .as_mut()
+            .and_then(|draft| draft.actions.last_mut())
+        else {
+            return;
+        };
+        action.capture = Some(match result {
+            Ok(preview)
+                if !preview.bytes.is_empty()
+                    && preview.bytes.len() <= MAX_IMAGE_BYTES
+                    && self.previews.len() < MAX_PREVIEWS
+                    && self.preview_bytes + preview.bytes.len() <= MAX_PREVIEW_BYTES =>
+            {
+                self.preview_bytes += preview.bytes.len();
+                self.previews.push(preview.bytes.into());
+                CaptureState::Captured {
+                    image_id: format!("{}-{}", key.session.0, self.previews.len()),
+                    width: preview.width,
+                    height: preview.height,
+                }
+            }
+            Ok(_) => CaptureState::Skipped {
+                reason: CaptureFailure::Limit,
+            },
+            Err(reason @ (CaptureFailure::Unavailable | CaptureFailure::Encoding)) => {
+                CaptureState::Failed { reason }
+            }
+            Err(reason) => CaptureState::Skipped { reason },
+        });
+        self.snapshot.content_revision += 1;
+    }
+
+    pub(crate) fn preview(&self, session: SessionId, image_id: &str) -> Option<Arc<[u8]>> {
+        let draft = self
+            .draft
+            .as_ref()
+            .filter(|draft| draft.session_id == session)?;
+        if !draft.actions.iter().any(|action| {
+            matches!(&action.capture,
+            Some(CaptureState::Captured { image_id: id, .. }) if id == image_id)
+        }) {
+            return None;
+        }
+        let (_, index) = image_id.split_once('-')?;
+        self.previews
+            .get(index.parse::<usize>().ok()?.checked_sub(1)?)
+            .cloned()
     }
 
     pub(crate) fn fail(&mut self, error: AppError) {

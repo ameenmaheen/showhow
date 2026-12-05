@@ -30,9 +30,13 @@ The app injects a Windows target catalog, native input adapter, desktop lock and
 
 The session worker uses direct Win32 hooks and owns a native, nonactivating Recording/Paused indicator. It gates admission on indicator readiness and keeps the earlier draft reviewable until explicitly authorized replacement activates. Home, the sidebar and Recording share one revision-checked session reader with periodic recovery.
 
+## Implemented in CAP-001
+
+The coordinator attaches screenshot states to accepted actions only. A bounded background worker validates and captures the selected Windows window through an XCap WGC adapter. The infrastructure crate encodes a bounded memory-only PNG preview. Tauri exposes preview bytes separately from recording snapshots and validates the current draft. Screen capture remains opt-in. The Windows adapter rechecks the request through a platform-independent authorization port immediately before entering XCap.
+
 ## Planned execution and safety
 
-REC-001 uses Win32 directly for recording because the spike rdev listener cannot provide the required lifecycle. Planned feature libraries include Enigo for replay, XCap for capture, image for image operations, printpdf for PDF, Serde and JSON for models, and ZIP for packages. Review versions, licenses and offline compatibility as each dependency is introduced. Keep native callbacks nonblocking with bounded queues and cooperative cancellation. The replay emergency stop has a path independent of the WebView.
+REC-001 uses Win32 directly for recording because the spike rdev listener cannot provide the required lifecycle. CAP-001 uses XCap and image. Planned feature libraries include Enigo for replay, printpdf for PDF, Serde and JSON for models, and ZIP for packages. Review versions, licenses and offline compatibility as each dependency is introduced. Keep native callbacks nonblocking with bounded queues and cooperative cancellation. The replay emergency stop has a path independent of the WebView.
 
 Recording requires explicit start and visible status, retains allowlisted input only, and excludes replay. Replay requires approval and stops on target mismatch, unexpected focus, cancellation or error. The foreground-to-injection race and earlier extra click remain unresolved. Imported workflows are untrusted data. Validate versioned manifest, actions and assets, bound archive expansion, enforce safe paths, and classify risks locally. Unsupported actions are blocked. Screenshots require review and full-region redaction.
 

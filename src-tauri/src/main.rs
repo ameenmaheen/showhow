@@ -4,8 +4,8 @@ mod foundation;
 mod recording;
 
 use recording::{
-    DesktopEvents, discover_recording_targets, get_recording_draft, pause_recording,
-    resume_recording, start_recording, stop_recording,
+    DesktopEvents, discover_recording_targets, get_recording_draft, get_screenshot_preview,
+    pause_recording, resume_recording, start_recording, stop_recording,
 };
 use std::sync::Arc;
 use tauri::Manager;
@@ -51,13 +51,16 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
     #[cfg(windows)]
     let recording = {
         let native = Arc::new(showhow_platform::WindowsRecording::default());
-        Some(Arc::new(showhow_core::RecordingService::new(
-            showhow_core::SessionCoordinator::default(),
-            native.clone(),
-            native,
-            Arc::new(showhow_platform::WindowsSessionLock),
-            events.clone(),
-        )))
+        Some(Arc::new(
+            showhow_core::RecordingService::new(
+                showhow_core::SessionCoordinator::default(),
+                native.clone(),
+                native,
+                Arc::new(showhow_platform::WindowsSessionLock),
+                events.clone(),
+            )
+            .with_screenshots(Arc::new(showhow_infra::PngPreviewEncoder)),
+        ))
     };
     #[cfg(not(windows))]
     let recording = None;
@@ -75,7 +78,8 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
             pause_recording,
             resume_recording,
             stop_recording,
-            get_recording_draft
+            get_recording_draft,
+            get_screenshot_preview
         ])
         .build(tauri::generate_context!())?;
 

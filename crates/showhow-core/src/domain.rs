@@ -34,8 +34,14 @@ pub struct SessionSnapshot {
     pub session_id: Option<SessionId>,
     #[serde(skip_serializing_if = "is_zero")]
     pub action_count: usize,
+    #[serde(skip_serializing_if = "is_zero_revision")]
+    pub content_revision: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<crate::AppError>,
+}
+
+fn is_zero_revision(value: &u64) -> bool {
+    *value == 0
 }
 
 fn is_zero(value: &usize) -> bool {
@@ -144,6 +150,8 @@ pub struct RecordedAction {
     pub elapsed_ms: u64,
     pub action: Action,
     pub instruction: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capture: Option<crate::CaptureState>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

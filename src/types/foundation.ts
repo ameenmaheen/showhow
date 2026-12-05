@@ -22,6 +22,7 @@ export interface SessionSnapshot {
   state: 'idle' | 'starting' | 'recording' | 'paused' | 'stopping';
   sessionId?: number;
   actionCount?: number;
+  contentRevision?: number;
   error?: AppError;
   revision: number;
 }

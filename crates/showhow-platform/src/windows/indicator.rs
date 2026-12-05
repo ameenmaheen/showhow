@@ -15,6 +15,9 @@ pub(super) struct Indicator {
 }
 
 impl Indicator {
+    pub fn hwnd(&self) -> HWND {
+        self.window
+    }
     pub fn visible(&self) -> bool {
         // The HWND belongs to this worker. A null or hidden window is not ready.
         !self.window.is_null() && unsafe { IsWindowVisible(self.window) != 0 }

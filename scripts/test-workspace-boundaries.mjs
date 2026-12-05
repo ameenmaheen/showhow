@@ -7,9 +7,9 @@ const metadata = JSON.parse(
   }),
 );
 const expected = {
-  'showhow-app': ['showhow-core', 'showhow-platform'],
+  'showhow-app': ['showhow-core', 'showhow-infra', 'showhow-platform'],
   'showhow-core': [],
-  'showhow-infra': [],
+  'showhow-infra': ['showhow-core'],
   'showhow-platform': ['showhow-core'],
 };
 

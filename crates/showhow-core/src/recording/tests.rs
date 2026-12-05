@@ -8,12 +8,22 @@ struct Fake {
     target_lost: AtomicBool,
     fail_close: AtomicBool,
     fail_indicator: AtomicBool,
+    capture_calls: std::sync::atomic::AtomicUsize,
+    capture_gate: Mutex<Option<(SyncSender<()>, Receiver<()>)>>,
+    preparation: Mutex<Option<PreparationGate>>,
+    capture_failure: Mutex<Option<crate::CaptureFailure>>,
     panic_poll: AtomicBool,
     poll_gate: Mutex<Option<(SyncSender<()>, Receiver<()>)>>,
     leased: AtomicBool,
     opened: AtomicBool,
     batches: Mutex<VecDeque<InputBatch>>,
     events: Mutex<Vec<RecordingEvent>>,
+}
+
+struct PreparationGate {
+    entered: SyncSender<()>,
+    resume: Receiver<()>,
+    decision: SyncSender<Result<(), crate::CaptureFailure>>,
 }
 
 struct Adapter(Arc<Fake>);
@@ -72,6 +82,13 @@ impl InputListener for Adapter {
         } else {
             Ok(())
         }
+    }
+
+    fn screenshot(
+        &self,
+        _: Action,
+    ) -> Result<Box<dyn crate::ScreenshotCapture>, crate::CaptureFailure> {
+        Ok(Box::new(Adapter(self.0.clone())))
     }
 
     fn close(&mut self) -> Result<(), AppError> {
@@ -532,4 +549,497 @@ fn listener_unwind_marks_incomplete_and_checks_cleanup_before_idle() {
             error: AppError::INTERNAL
         })
     );
+}
+
+impl crate::ScreenshotCapture for Adapter {
+    fn capture(
+        &self,
+        authorization: &dyn crate::CaptureAuthorization,
+    ) -> Result<crate::ScreenshotFrame, crate::CaptureFailure> {
+        let preparation = lock(&self.0.preparation).take();
+        if let Some(gate) = &preparation {
+            let _ = gate.entered.send(());
+            let _ = gate.resume.recv();
+        }
+        let decision = authorization.check();
+        if let Some(gate) = preparation {
+            let _ = gate.decision.send(decision);
+        }
+        decision?;
+        self.0.capture_calls.fetch_add(1, Ordering::AcqRel);
+        let gate = lock(&self.0.capture_gate).take();
+        if let Some((entered, release)) = gate {
+            let _ = entered.send(());
+            let _ = release.recv();
+        }
+        if let Some(error) = *lock(&self.0.capture_failure) {
+            return Err(error);
+        }
+        Ok(crate::ScreenshotFrame {
+            rgba: vec![0; 4],
+            width: 1,
+            height: 1,
+        })
+    }
+}
+
+struct Encoder;
+impl crate::ScreenshotEncoder for Encoder {
+    fn encode(
+        &self,
+        _: crate::ScreenshotFrame,
+    ) -> Result<crate::EncodedPreview, crate::CaptureFailure> {
+        Ok(crate::EncodedPreview {
+            bytes: vec![1, 2, 3],
+            width: 1,
+            height: 1,
+        })
+    }
+}
+
+fn capture_service(fake: &Arc<Fake>, enabled: bool) -> RecordingService {
+    let service = with_fake(fake).with_screenshots(Arc::new(Encoder));
+    service
+        .start_with_capture(target(), 0, false, enabled)
+        .unwrap();
+    wait(|| service.snapshot().state == SessionState::Recording);
+    service
+}
+
+fn one_sample(fake: &Fake, matches: bool) {
+    push(
+        fake,
+        InputBatch {
+            actions: vec![sample(matches)],
+            ..InputBatch::default()
+        },
+    );
+}
+
+#[test]
+fn only_accepted_enabled_actions_capture_and_previews_require_the_current_draft() {
+    let fake = Arc::new(Fake::default());
+    let service = capture_service(&fake, true);
+    one_sample(&fake, false);
+    let active = service.snapshot();
+    service
+        .control(command(active), RecordingControl::Pause)
+        .unwrap();
+    one_sample(&fake, true);
+    wait(|| lock(&fake.batches).is_empty());
+    assert_eq!(fake.capture_calls.load(Ordering::Acquire), 0);
+    assert!(service.draft().unwrap().actions.is_empty());
+    service
+        .control(command(service.snapshot()), RecordingControl::Resume)
+        .unwrap();
+    let initial_revision = service.snapshot().content_revision;
+    one_sample(&fake, true);
+    wait(|| {
+        matches!(
+            service
+                .draft()
+                .unwrap()
+                .actions
+                .first()
+                .and_then(|action| action.capture.clone()),
+            Some(crate::CaptureState::Captured { .. })
+        )
+    });
+    let draft = service.draft().unwrap();
+    assert_eq!(draft.actions[0].sequence, 1);
+    assert_eq!(draft.actions[0].session_id, draft.session_id);
+    assert!(service.snapshot().content_revision > initial_revision);
+    let Some(crate::CaptureState::Captured { image_id, .. }) = &draft.actions[0].capture else {
+        panic!("expected preview")
+    };
+    assert_eq!(
+        service
+            .preview(draft.session_id, image_id)
+            .unwrap()
+            .as_ref(),
+        &[1, 2, 3]
+    );
+    assert!(
+        service
+            .preview(SessionId(draft.session_id.0 + 1), image_id)
+            .is_err()
+    );
+    assert!(service.preview(draft.session_id, "invalid").is_err());
+    service
+        .control(command(service.snapshot()), RecordingControl::Stop)
+        .unwrap();
+    await_worker(&service);
+    service
+        .start_with_capture(target(), service.snapshot().revision, true, true)
+        .unwrap();
+    wait(|| service.snapshot().state == SessionState::Recording);
+    assert!(service.preview(draft.session_id, image_id).is_err());
+}
+
+#[test]
+fn screenshot_disabled_recording_has_actions_without_requests() {
+    let fake = Arc::new(Fake::default());
+    let service = capture_service(&fake, false);
+    one_sample(&fake, true);
+    wait(|| service.snapshot().action_count == 1);
+    assert!(service.draft().unwrap().actions[0].capture.is_none());
+    assert_eq!(fake.capture_calls.load(Ordering::Acquire), 0);
+}
+
+#[test]
+fn target_mismatch_and_capture_failure_keep_order_and_actions() {
+    for (error, skipped) in [
+        (crate::CaptureFailure::TargetChanged, true),
+        (crate::CaptureFailure::Unavailable, false),
+    ] {
+        let fake = Arc::new(Fake::default());
+        *lock(&fake.capture_failure) = Some(error);
+        let service = capture_service(&fake, true);
+        for sequence in 1..=2 {
+            one_sample(&fake, true);
+            let expected = if skipped {
+                crate::CaptureState::Skipped { reason: error }
+            } else {
+                crate::CaptureState::Failed { reason: error }
+            };
+            wait(|| {
+                service
+                    .draft()
+                    .unwrap()
+                    .actions
+                    .get(sequence - 1)
+                    .is_some_and(|action| action.capture.as_ref() == Some(&expected))
+            });
+            assert_eq!(
+                service.draft().unwrap().actions[sequence - 1].sequence,
+                sequence
+            );
+        }
+        assert_eq!(service.snapshot().state, SessionState::Recording);
+    }
+}
+
+#[test]
+fn pending_results_are_cancelled_by_pause_stop_and_shutdown_without_waiting_for_capture() {
+    for control in [
+        Some(RecordingControl::Pause),
+        Some(RecordingControl::Stop),
+        None,
+    ] {
+        let fake = Arc::new(Fake::default());
+        let service = capture_service(&fake, true);
+        let (entered, observed) = mpsc::sync_channel(1);
+        let (release, gate) = mpsc::sync_channel(1);
+        *lock(&fake.capture_gate) = Some((entered, gate));
+        one_sample(&fake, true);
+        observed.recv_timeout(Duration::from_secs(3)).unwrap();
+        if let Some(control) = control {
+            service
+                .control(command(service.snapshot()), control)
+                .unwrap();
+        } else {
+            service.shutdown().unwrap();
+        }
+        assert_eq!(
+            service.draft().unwrap().actions[0].capture,
+            Some(crate::CaptureState::Skipped {
+                reason: crate::CaptureFailure::Cancelled
+            })
+        );
+        release.send(()).unwrap();
+        assert_eq!(
+            service.draft().unwrap().actions[0].capture,
+            Some(crate::CaptureState::Skipped {
+                reason: crate::CaptureFailure::Cancelled
+            })
+        );
+    }
+}
+
+#[test]
+fn bounded_capture_queue_skips_overload_without_dropping_actions() {
+    let fake = Arc::new(Fake::default());
+    let service = capture_service(&fake, true);
+    let (entered, observed) = mpsc::sync_channel(1);
+    let (release, gate) = mpsc::sync_channel(1);
+    *lock(&fake.capture_gate) = Some((entered, gate));
+    one_sample(&fake, true);
+    observed.recv_timeout(Duration::from_secs(3)).unwrap();
+    for count in 2..=4 {
+        one_sample(&fake, true);
+        wait(|| service.snapshot().action_count == count);
+    }
+    wait(|| {
+        service.draft().unwrap().actions[3].capture
+            == Some(crate::CaptureState::Skipped {
+                reason: crate::CaptureFailure::QueueFull,
+            })
+    });
+    let draft = service.draft().unwrap();
+    assert!(draft.actions[..3].iter().all(|action| action.capture
+        == Some(crate::CaptureState::Skipped {
+            reason: crate::CaptureFailure::Superseded
+        })));
+    release.send(()).unwrap();
+}
+
+#[test]
+fn encoded_preview_limits_reject_excess_bytes_without_affecting_actions() {
+    use crate::capture::{MAX_IMAGE_BYTES, MAX_PREVIEW_BYTES};
+    let mut coordinator = SessionCoordinator::default();
+    let id = coordinator.reserve(0, false).unwrap();
+    coordinator.activate(id);
+    for size in [0, MAX_IMAGE_BYTES + 1]
+        .into_iter()
+        .chain(std::iter::repeat_n(
+            MAX_IMAGE_BYTES,
+            MAX_PREVIEW_BYTES / MAX_IMAGE_BYTES + 1,
+        ))
+    {
+        coordinator
+            .record(id, Instant::now(), sample(true))
+            .unwrap();
+        let key = coordinator.authorize_capture(id);
+        coordinator.complete_capture(
+            key,
+            Ok(crate::EncodedPreview {
+                bytes: vec![0; size],
+                width: 1,
+                height: 1,
+            }),
+        );
+    }
+    let draft = coordinator.draft().unwrap();
+    assert_eq!(draft.actions.len(), MAX_PREVIEW_BYTES / MAX_IMAGE_BYTES + 3);
+    for action in [
+        &draft.actions[0],
+        &draft.actions[1],
+        draft.actions.last().unwrap(),
+    ] {
+        assert_eq!(
+            action.capture,
+            Some(crate::CaptureState::Skipped {
+                reason: crate::CaptureFailure::Limit
+            })
+        );
+    }
+    assert!(matches!(
+        draft.actions[2].capture,
+        Some(crate::CaptureState::Captured { .. })
+    ));
+}
+
+#[test]
+fn stale_completion_cannot_attach_to_new_sequence_or_replaced_draft() {
+    let mut coordinator = SessionCoordinator::default();
+    let first = coordinator.reserve(0, false).unwrap();
+    coordinator.activate(first);
+    coordinator
+        .record(first, Instant::now(), sample(true))
+        .unwrap();
+    let old = coordinator.authorize_capture(first);
+    coordinator
+        .record(first, Instant::now(), sample(true))
+        .unwrap();
+    let current = coordinator.authorize_capture(first);
+    coordinator.complete_capture(old, Err(crate::CaptureFailure::Unavailable));
+    let draft = coordinator.draft().unwrap();
+    assert_eq!(
+        draft.actions[0].capture,
+        Some(crate::CaptureState::Skipped {
+            reason: crate::CaptureFailure::Superseded
+        })
+    );
+    assert_eq!(draft.actions[1].capture, Some(crate::CaptureState::Pending));
+    coordinator.transition(SessionState::Stopping);
+    coordinator.finish();
+
+    let second = coordinator
+        .reserve(coordinator.snapshot().revision, true)
+        .unwrap();
+    coordinator.activate(second);
+    coordinator
+        .record(second, Instant::now(), sample(true))
+        .unwrap();
+    coordinator.authorize_capture(second);
+    coordinator.complete_capture(current, Err(crate::CaptureFailure::Unavailable));
+    assert_eq!(
+        coordinator.draft().unwrap().actions[0].capture,
+        Some(crate::CaptureState::Pending)
+    );
+}
+
+fn preparation_gate(
+    fake: &Fake,
+) -> (
+    Receiver<()>,
+    SyncSender<()>,
+    Receiver<Result<(), crate::CaptureFailure>>,
+) {
+    let (entered, observed) = mpsc::sync_channel(1);
+    let (release, resume) = mpsc::sync_channel(1);
+    let (decision, result) = mpsc::sync_channel(1);
+    *lock(&fake.preparation) = Some(PreparationGate {
+        entered,
+        resume,
+        decision,
+    });
+    (observed, release, result)
+}
+
+fn assert_preparation_denied(
+    reason: crate::CaptureFailure,
+    invalidate: impl FnOnce(&RecordingService, &Fake),
+) {
+    let fake = Arc::new(Fake::default());
+    let service = capture_service(&fake, true);
+    let (entered, release, result) = preparation_gate(&fake);
+    one_sample(&fake, true);
+    entered.recv_timeout(Duration::from_secs(3)).unwrap();
+    invalidate(&service, &fake);
+    release.send(()).unwrap();
+    assert_eq!(
+        result.recv_timeout(Duration::from_secs(3)).unwrap(),
+        Err(reason)
+    );
+    assert_eq!(fake.capture_calls.load(Ordering::Acquire), 0);
+}
+
+#[test]
+fn target_loss_cancels_capture_during_native_preparation() {
+    assert_preparation_denied(crate::CaptureFailure::Cancelled, |service, fake| {
+        fake.target_lost.store(true, Ordering::Release);
+        wait(|| service.snapshot().state == SessionState::Idle);
+        assert_eq!(service.snapshot().error, Some(AppError::INVALID_TARGET));
+    });
+}
+
+#[test]
+fn pause_during_native_preparation_denies_capture_even_after_resume() {
+    assert_preparation_denied(crate::CaptureFailure::Cancelled, |service, _| {
+        service
+            .control(command(service.snapshot()), RecordingControl::Pause)
+            .unwrap();
+        service
+            .control(command(service.snapshot()), RecordingControl::Resume)
+            .unwrap();
+        assert_eq!(service.snapshot().state, SessionState::Recording);
+    });
+}
+
+#[test]
+fn stop_during_native_preparation_denies_capture() {
+    assert_preparation_denied(crate::CaptureFailure::Cancelled, |service, _| {
+        service
+            .control(command(service.snapshot()), RecordingControl::Stop)
+            .unwrap();
+        wait(|| service.snapshot().state == SessionState::Idle);
+    });
+}
+
+#[test]
+fn newer_action_during_preparation_denies_old_capture_and_keeps_the_new_one() {
+    let fake = Arc::new(Fake::default());
+    let service = capture_service(&fake, true);
+    let (entered, release, result) = preparation_gate(&fake);
+    one_sample(&fake, true);
+    entered.recv_timeout(Duration::from_secs(3)).unwrap();
+    let (new_entered, new_release, new_result) = preparation_gate(&fake);
+    one_sample(&fake, true);
+    wait(|| service.snapshot().action_count == 2);
+    release.send(()).unwrap();
+    assert_eq!(
+        result.recv_timeout(Duration::from_secs(3)).unwrap(),
+        Err(crate::CaptureFailure::Cancelled)
+    );
+    new_entered.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(fake.capture_calls.load(Ordering::Acquire), 0);
+    assert_eq!(
+        service.draft().unwrap().actions[0].capture,
+        Some(crate::CaptureState::Skipped {
+            reason: crate::CaptureFailure::Superseded
+        })
+    );
+    new_release.send(()).unwrap();
+    assert_eq!(
+        new_result.recv_timeout(Duration::from_secs(3)).unwrap(),
+        Ok(())
+    );
+    wait(|| {
+        matches!(
+            service.draft().unwrap().actions[1].capture,
+            Some(crate::CaptureState::Captured { .. })
+        )
+    });
+}
+
+#[test]
+fn expiry_during_native_preparation_denies_capture() {
+    assert_preparation_denied(crate::CaptureFailure::Expired, |service, _| {
+        wait(|| {
+            service.draft().unwrap().actions[0].capture
+                == Some(crate::CaptureState::Skipped {
+                    reason: crate::CaptureFailure::Expired,
+                })
+        });
+    });
+}
+
+#[test]
+fn shutdown_flag_denies_capture_before_recording_teardown() {
+    let fake = Arc::new(Fake::default());
+    let service = capture_service(&fake, true);
+    let (entered, release, result) = preparation_gate(&fake);
+    one_sample(&fake, true);
+    entered.recv_timeout(Duration::from_secs(3)).unwrap();
+
+    let (poll_entered, poll_observed) = mpsc::sync_channel(1);
+    let (poll_release, poll_gate) = mpsc::sync_channel(1);
+    *lock(&fake.poll_gate) = Some((poll_entered, poll_gate));
+    poll_observed.recv_timeout(Duration::from_secs(3)).unwrap();
+    service.request_shutdown();
+    assert_eq!(service.snapshot().state, SessionState::Recording);
+    release.send(()).unwrap();
+    assert_eq!(
+        result.recv_timeout(Duration::from_secs(3)).unwrap(),
+        Err(crate::CaptureFailure::Cancelled)
+    );
+    assert_eq!(fake.capture_calls.load(Ordering::Acquire), 0);
+    poll_release.send(()).unwrap();
+    service.shutdown().unwrap();
+}
+
+#[test]
+fn in_flight_result_is_rejected_before_new_capture_starts() {
+    let fake = Arc::new(Fake::default());
+    let service = capture_service(&fake, true);
+    let (entered, observed) = mpsc::sync_channel(1);
+    let (release, gate) = mpsc::sync_channel(1);
+    *lock(&fake.capture_gate) = Some((entered, gate));
+    one_sample(&fake, true);
+    observed.recv_timeout(Duration::from_secs(3)).unwrap();
+
+    let (new_entered, new_release, new_result) = preparation_gate(&fake);
+    one_sample(&fake, true);
+    wait(|| service.snapshot().action_count == 2);
+    release.send(()).unwrap();
+    new_entered.recv_timeout(Duration::from_secs(3)).unwrap();
+    assert_eq!(fake.capture_calls.load(Ordering::Acquire), 1);
+    assert_eq!(
+        service.draft().unwrap().actions[0].capture,
+        Some(crate::CaptureState::Skipped {
+            reason: crate::CaptureFailure::Superseded
+        })
+    );
+    new_release.send(()).unwrap();
+    assert_eq!(
+        new_result.recv_timeout(Duration::from_secs(3)).unwrap(),
+        Ok(())
+    );
+    wait(|| {
+        matches!(
+            service.draft().unwrap().actions[1].capture,
+            Some(crate::CaptureState::Captured { .. })
+        )
+    });
 }
