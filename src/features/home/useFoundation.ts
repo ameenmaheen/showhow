@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { getAppInfo, getPlatformCapabilities, getSessionState } from '../../lib/ipc';
-import type { AppInfo, PlatformCapabilities, SessionSnapshot } from '../../types/foundation';
+import { getAppInfo, getPlatformCapabilities } from '../../lib/ipc';
+import type { AppInfo, PlatformCapabilities } from '../../types/foundation';
 
 type FoundationView =
   | { status: 'loading' }
   | { status: 'error' }
-  | { status: 'ready'; app: AppInfo; capabilities: PlatformCapabilities; session: SessionSnapshot };
+  | { status: 'ready'; app: AppInfo; capabilities: PlatformCapabilities };
 
 export function useFoundation() {
   const [view, setView] = useState<FoundationView>({ status: 'loading' });
@@ -14,9 +14,9 @@ export function useFoundation() {
   useEffect(() => {
     let active = true;
 
-    Promise.all([getAppInfo(), getPlatformCapabilities(), getSessionState()]).then(
-      ([app, capabilities, session]) => {
-        if (active) setView({ status: 'ready', app, capabilities, session });
+    Promise.all([getAppInfo(), getPlatformCapabilities()]).then(
+      ([app, capabilities]) => {
+        if (active) setView({ status: 'ready', app, capabilities });
       },
       () => {
         if (active) setView({ status: 'error' });

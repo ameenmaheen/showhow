@@ -1,6 +1,18 @@
 stateDiagram-v2
     [*] --> Idle
-    note right of Idle
-        FND-001 implements only Idle.
-        See planned recording and replay diagrams.
+    Idle --> Starting: Reserve session
+    Starting --> Recording: Hooks and indicator ready, activate draft
+    Starting --> Stopping: Failure or stop
+    Recording --> Paused: Pause
+    Paused --> Recording: Revalidate and resume
+    Recording --> Stopping: Stop or failure
+    Paused --> Stopping: Stop or failure
+    Stopping --> Idle: Confirmed cleanup
+    note right of Starting
+        Reservation allocates a process-local session ID.
+        Every transition advances the coordinator revision.
+    end note
+    note right of Stopping
+        Cleanup failure blocks new reservations.
+        Replay states remain deferred.
     end note

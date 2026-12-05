@@ -8,6 +8,17 @@ impl PlatformInfo for WindowsPlatform {
     }
 
     fn capabilities(&self) -> PlatformCapabilities {
-        super::capability_report(CapabilityStatus::NotImplemented)
+        PlatformCapabilities {
+            recording: CapabilityStatus::Available,
+            ..super::capability_report(CapabilityStatus::NotImplemented)
+        }
     }
 }
+
+mod catalog;
+mod exclusion;
+mod indicator;
+mod input;
+
+pub use catalog::WindowsRecording;
+pub use exclusion::WindowsSessionLock;

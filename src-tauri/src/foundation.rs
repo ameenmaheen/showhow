@@ -1,17 +1,19 @@
 use serde::Serialize;
+use showhow_core::RecordingService;
 use showhow_core::{PlatformCapabilities, PlatformInfo, SessionCoordinator, SessionSnapshot};
+use std::sync::Arc;
 use tauri::State;
 
 pub struct AppState {
     platform: Box<dyn PlatformInfo>,
-    coordinator: SessionCoordinator,
+    pub recording: Option<Arc<RecordingService>>,
 }
 
 impl AppState {
-    pub fn new(platform: Box<dyn PlatformInfo>, coordinator: SessionCoordinator) -> Self {
+    pub fn new(platform: Box<dyn PlatformInfo>, recording: Option<Arc<RecordingService>>) -> Self {
         Self {
             platform,
-            coordinator,
+            recording,
         }
     }
 
@@ -46,7 +48,10 @@ pub fn get_platform_capabilities(state: State<'_, AppState>) -> PlatformCapabili
 
 #[tauri::command]
 pub fn get_session_state(state: State<'_, AppState>) -> SessionSnapshot {
-    state.coordinator.snapshot()
+    state.recording.as_ref().map_or_else(
+        || SessionCoordinator::default().snapshot(),
+        |recording| recording.snapshot(),
+    )
 }
 
 #[cfg(test)]
@@ -76,7 +81,7 @@ mod tests {
 
     #[test]
     fn app_info_serializes_runtime_metadata_and_injected_platform() -> serde_json::Result<()> {
-        let state = AppState::new(Box::new(TestPlatform), SessionCoordinator::default());
+        let state = AppState::new(Box::new(TestPlatform), None);
         assert_eq!(
             to_value(state.app_info())?,
             json!({

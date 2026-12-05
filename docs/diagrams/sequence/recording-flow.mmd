@@ -1,14 +1,23 @@
 sequenceDiagram
-    %% Solid arrows are calls or notifications; dashed arrows show returns or observations.
-    participant User
-    participant Rust as Coordinator and worker
-    participant OS as Native adapter
-    participant UI as React
-    Note over User,UI: Planned recording flow
-    User->>Rust: Explicit start with chosen target
-    Rust->>OS: Start bounded input intake
-    OS-->>Rust: Allowlisted input notifications
-    Rust-->>UI: Step and session notifications
-    User->>Rust: Explicit stop
-    Rust->>OS: Stop and release listener
-    Rust-->>UI: Review snapshot
+    participant UI as React Recording
+    participant IPC as Tauri
+    participant Core as RecordingService
+    participant Native as Windows worker adapter
+    UI->>IPC: Discover and select an opaque target ID
+    UI->>IPC: Start with target ID, Idle revision and replacement approval if needed
+    IPC->>Core: Reserve session
+    Core-->>UI: Starting snapshot
+    Core->>Native: Acquire mutex and initialize hooks on worker
+    Native-->>Core: Hooks and nonactivating indicator ready
+    Core->>Core: Activate new draft, preserving prior draft on startup failure
+    Core-->>UI: Recording snapshot
+    loop Bounded worker polls
+        Native-->>Core: Event-time admitted samples or control
+        Core-->>UI: Progress notification
+        UI->>IPC: Read authoritative snapshot and draft
+    end
+    UI->>IPC: Stop with session ID and revision
+    Note over Core,Native: Native F9 can request stop independently
+    Core->>Core: Observed faults take priority over clean stop
+    Core->>Native: Unhook, remove indicator and release desktop ownership
+    Core-->>UI: Idle snapshot and reviewable outcome

@@ -31,3 +31,14 @@ button { margin-top: .75rem; padding: .5rem .8rem; font: inherit; color: #fff; b
   .sidebar { display: flex; align-items: center; gap: 1rem; padding: .75rem 1rem; }
   .wordmark { margin: 0; }
 }
+
+nav button { display: block; width: 100%; text-align: left; background: transparent; }
+nav button[aria-current="page"] { background: #2a5147; }
+.recording-indicator { margin-top: 1rem; color: #fff; font-weight: 600; }
+.recording-controls { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-top: .65rem; }
+.recording-controls label { display: grid; gap: .25rem; }
+.recording-controls button { margin: 0; }
+select { max-width: 100%; color: inherit; background: white; padding: .4rem; font: inherit; }
+button:disabled { opacity: .55; cursor: default; }
+.action-list { max-height: 18rem; overflow: auto; padding-left: 2rem; }
+.action-list li { padding: .2rem 0; }

@@ -1,4 +1,4 @@
-import type { CapabilityStatus, PlatformCapabilities } from '../../types/foundation';
+import type { CapabilityStatus, PlatformCapabilities, SessionSnapshot } from '../../types/foundation';
 import { useFoundation } from './useFoundation';
 
 const labels: Record<keyof PlatformCapabilities, string> = {
@@ -19,7 +19,7 @@ const statuses: Record<CapabilityStatus, string> = {
 
 const capabilityKeys = Object.keys(labels) as (keyof PlatformCapabilities)[];
 
-export function Home() {
+export function Home({ session, connectionError }: { session?: SessionSnapshot; connectionError: boolean }) {
   const { view, retry } = useFoundation();
 
   return (
@@ -44,7 +44,7 @@ export function Home() {
               <div><dt>Version</dt><dd>{view.app.name} {view.app.version}</dd></div>
               <div><dt>Platform</dt><dd>{view.app.platform === 'windows' ? 'Windows' : view.app.platform}</dd></div>
               <div><dt>CPU architecture</dt><dd>{view.app.architecture}</dd></div>
-              <div><dt>Session</dt><dd className="session">{view.session.state} · revision {view.session.revision}</dd></div>
+              <div><dt>Session</dt><dd className="session">{connectionError ? 'Status unavailable' : session ? `${session.state} · revision ${session.revision}` : 'Loading'}</dd></div>
             </dl>
           </section>
           <section className="panel" aria-labelledby="capabilities-heading">

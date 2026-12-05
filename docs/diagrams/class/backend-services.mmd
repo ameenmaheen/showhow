@@ -1,26 +1,31 @@
 classDiagram
-    %% Implemented types. Arrows indicate owned state or return type.
+    %% Solid arrows show Rust ownership or call dependencies.
     class AppState {
         <<struct>>
-        +new(platform, coordinator) AppState
-        -app_info() AppInfo
+    }
+    class RecordingService {
+        <<struct>>
+        +start(targetId, revision)
+        +control(command, control)
+        +snapshot()
+        +draft()
+        +shutdown()
+    }
+    class Shared {
+        <<struct>>
     }
     class SessionCoordinator {
         <<struct>>
-        +snapshot() SessionSnapshot
+        +snapshot()
     }
     class SessionSnapshot {
         <<struct>>
-        +SessionState state
-        +u32 revision
     }
-    class AppInfo {
+    class RecordingDraft {
         <<struct>>
-        name
-        version
-        platform
-        architecture
     }
-    AppState *-- SessionCoordinator : owns
+    AppState --> RecordingService : Arc
+    RecordingService --> Shared : Arc shared with worker
+    Shared *-- SessionCoordinator : Mutex-owned
     SessionCoordinator *-- SessionSnapshot : owns
-    AppState --> AppInfo : returns
+    SessionCoordinator *-- RecordingDraft : latest optional draft

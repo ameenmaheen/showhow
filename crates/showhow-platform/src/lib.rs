@@ -7,6 +7,9 @@ mod unsupported;
 #[cfg(windows)]
 mod windows;
 
+#[cfg(windows)]
+pub use windows::{WindowsRecording, WindowsSessionLock};
+
 pub fn current_platform() -> Box<dyn PlatformInfo> {
     #[cfg(windows)]
     let platform = windows::WindowsPlatform;
@@ -37,9 +40,9 @@ mod tests {
         let platform = current_platform();
         assert_eq!(platform.name(), "windows");
         let capabilities = platform.capabilities();
+        assert_eq!(capabilities.recording, CapabilityStatus::Available);
         assert!(
             [
-                capabilities.recording,
                 capabilities.replay,
                 capabilities.screenshot_capture,
                 capabilities.redaction,

@@ -1,29 +1,56 @@
 classDiagram
-    %% Implemented types. Arrows denote Rust field types.
+    %% Arrows show Rust field types.
     class SessionSnapshot {
         <<struct>>
-        +SessionState state
-        +u32 revision
+        state
+        revision
+        session_id
+        action_count
+        error
     }
     class SessionState {
         <<enumeration>>
         Idle
+        Starting
+        Recording
+        Paused
+        Stopping
     }
-    class CapabilityStatus {
-        <<enumeration>>
-        Available
-        NotImplemented
-        Unsupported
-        Unavailable
-    }
-    class PlatformCapabilities {
+    class RecordingDraft {
         <<struct>>
-        +CapabilityStatus recording
-        +CapabilityStatus replay
-        +CapabilityStatus screenshot_capture
-        +CapabilityStatus redaction
-        +CapabilityStatus pdf_export
-        +CapabilityStatus workflow_import
+        session_id
+        actions
+        outcome
+    }
+    class RecordedAction {
+        <<struct>>
+        session_id
+        sequence
+        elapsed_ms
+        action
+        instruction
+    }
+    class RecordingOutcome {
+        <<enumeration>>
+        Complete
+        Incomplete
+    }
+    class Action {
+        <<enumeration>>
+        Click
+        Scroll
+        Shortcut
+    }
+    class TargetPoint {
+        <<struct>>
+        space
+        x
+        y
+        width
+        height
     }
     SessionSnapshot --> SessionState : field
-    PlatformCapabilities --> CapabilityStatus : fields
+    RecordingDraft --> RecordedAction : ordered actions
+    RecordingDraft --> RecordingOutcome : optional outcome
+    RecordedAction --> Action : field
+    Action --> TargetPoint : click and scroll

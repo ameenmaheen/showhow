@@ -1,16 +1,43 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod foundation;
+mod recording;
+
+use recording::{
+    DesktopEvents, discover_recording_targets, get_recording_draft, pause_recording,
+    resume_recording, start_recording, stop_recording,
+};
+use std::sync::Arc;
+use tauri::Manager;
 
 use foundation::{AppState, get_app_info, get_platform_capabilities, get_session_state};
-use showhow_core::{AppError, SessionCoordinator};
+use showhow_core::AppError;
 use std::process::ExitCode;
 use tauri::{WebviewWindowBuilder, webview::NewWindowResponse};
 
 fn main() -> ExitCode {
-    match build_app() {
+    let events = Arc::new(DesktopEvents::default());
+    match build_app(Arc::clone(&events)) {
         Ok(app) => {
-            u8::try_from(app.run_return(|_, _| {})).map_or(ExitCode::FAILURE, ExitCode::from)
+            let recording = app.state::<AppState>().recording.clone();
+            let on_exit = recording.clone();
+            let code = app.run_return(move |_, event| {
+                if matches!(
+                    event,
+                    tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+                ) && let Some(recording) = &on_exit
+                {
+                    recording.request_shutdown();
+                }
+            });
+            events.attach(None);
+            if let Some(recording) = recording
+                && let Err(error) = recording.shutdown()
+            {
+                eprintln!("{}: {}", error.code, error.message);
+                return ExitCode::FAILURE;
+            }
+            u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
         }
         Err(error) => {
             let failure = AppError::STARTUP_FAILED;
@@ -20,18 +47,35 @@ fn main() -> ExitCode {
     }
 }
 
-fn build_app() -> Result<tauri::App, Box<dyn std::error::Error>> {
-    let state = AppState::new(
-        showhow_platform::current_platform(),
-        SessionCoordinator::default(),
-    );
+fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::error::Error>> {
+    #[cfg(windows)]
+    let recording = {
+        let native = Arc::new(showhow_platform::WindowsRecording::default());
+        Some(Arc::new(showhow_core::RecordingService::new(
+            showhow_core::SessionCoordinator::default(),
+            native.clone(),
+            native,
+            Arc::new(showhow_platform::WindowsSessionLock),
+            events.clone(),
+        )))
+    };
+    #[cfg(not(windows))]
+    let recording = None;
+
+    let state = AppState::new(showhow_platform::current_platform(), recording);
 
     let app = tauri::Builder::default()
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_app_info,
             get_platform_capabilities,
-            get_session_state
+            get_session_state,
+            discover_recording_targets,
+            start_recording,
+            pause_recording,
+            resume_recording,
+            stop_recording,
+            get_recording_draft
         ])
         .build(tauri::generate_context!())?;
 
@@ -47,6 +91,7 @@ fn build_app() -> Result<tauri::App, Box<dyn std::error::Error>> {
         .on_navigation(is_bundled_origin)
         .on_new_window(|_, _| NewWindowResponse::Deny)
         .build()?;
+    events.attach(Some(app.handle().clone()));
     Ok(app)
 }
 

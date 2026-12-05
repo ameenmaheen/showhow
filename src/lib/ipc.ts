@@ -1,7 +1,25 @@
 import { invoke } from '@tauri-apps/api/core';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
+import type { RecordingDraft, RecordingTarget, SessionCommand } from '../types/recording';
 import type { AppInfo, PlatformCapabilities, SessionSnapshot } from '../types/foundation';
 
 export const getAppInfo = () => invoke<AppInfo>('get_app_info');
 export const getPlatformCapabilities = () =>
   invoke<PlatformCapabilities>('get_platform_capabilities');
 export const getSessionState = () => invoke<SessionSnapshot>('get_session_state');
+
+export const discoverRecordingTargets = () => invoke<RecordingTarget[]>('discover_recording_targets');
+export const getRecordingDraft = () =>
+  invoke<{ snapshot: SessionSnapshot; draft: RecordingDraft | null }>('get_recording_draft');
+export const startRecording = (targetId: string, revision: number, replaceDraft: boolean) =>
+  invoke<SessionSnapshot>('start_recording', { targetId, revision, replaceDraft });
+export const pauseRecording = (command: SessionCommand) =>
+  invoke<SessionSnapshot>('pause_recording', { command });
+export const resumeRecording = (command: SessionCommand) =>
+  invoke<SessionSnapshot>('resume_recording', { command });
+export const stopRecording = (command: SessionCommand) =>
+  invoke<SessionSnapshot>('stop_recording', { command });
+
+export function onRecordingChange(sync: () => void) {
+  return getCurrentWebview().listen('showhow:session-changed', sync);
+}

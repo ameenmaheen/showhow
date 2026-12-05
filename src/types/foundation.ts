@@ -1,3 +1,5 @@
+import type { AppError } from './recording';
+
 export interface AppInfo {
   name: string;
   version: string;
@@ -17,6 +19,9 @@ export interface PlatformCapabilities {
 }
 
 export interface SessionSnapshot {
-  state: 'idle';
+  state: 'idle' | 'starting' | 'recording' | 'paused' | 'stopping';
+  sessionId?: number;
+  actionCount?: number;
+  error?: AppError;
   revision: number;
 }

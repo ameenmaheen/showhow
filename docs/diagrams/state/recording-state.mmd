@@ -1,14 +1,14 @@
 stateDiagram-v2
     [*] --> Idle
-    note right of Idle
-        Planned recording lifecycle
-    end note
-    Idle --> Recording: Explicit start
+    Idle --> Starting: Explicit start with Idle revision
+    Starting --> Recording: Hooks and indicator ready, activate draft
+    Starting --> Stopping: Startup failure or cancellation
     Recording --> Paused: Pause
-    Paused --> Recording: Resume
-    Recording --> Stopping: Stop or error
-    Paused --> Stopping: Stop or error
-    Stopping --> Reviewing: Cleanup and usable capture
-    Stopping --> Failed: Cleanup after failure
-    Reviewing --> Idle: Finish review
-    Failed --> Idle: Acknowledge
+    Paused --> Recording: Resume after target validation
+    Recording --> Stopping: Stop or terminal failure
+    Paused --> Stopping: Stop or terminal failure
+    Stopping --> Stopping: Block start while cleanup retries
+    Stopping --> Idle: Hooks closed and lease released
+    note right of Idle
+        Latest in-memory draft retains its separate outcome.
+    end note

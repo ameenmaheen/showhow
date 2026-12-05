@@ -4,6 +4,7 @@ flowchart TD
     App --> Platform[showhow-platform]
     App -.->|Allowed when needed| Infra[showhow-infra]
     Platform --> Core
+    Platform -->|Windows only| Win[windows-sys]
     Infra -.->|Allowed when needed| Core
     Core --> Serde[Serde]
     App --> Tauri[Tauri and Serde]

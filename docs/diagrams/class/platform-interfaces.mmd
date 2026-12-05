@@ -1,15 +1,44 @@
 classDiagram
-    %% Dashed realization arrows show Rust trait implementation.
-    class PlatformInfo {
+    %% Dashed arrows show Rust trait implementations.
+    class WindowCatalog {
         <<trait>>
-        +name()
-        +capabilities() PlatformCapabilities
+        +discover()
     }
-    class WindowsPlatform {
+    class NativeInput {
+        <<trait>>
+        +open(targetId)
+    }
+    class InputListener {
+        <<trait>>
+        +initialize()
+        +validate_target()
+        +poll(accepting)
+        +indicate(state, count)
+        +close()
+    }
+    class SessionLock {
+        <<trait>>
+        +acquire()
+    }
+    class SessionLease {
+        <<trait>>
+        +release()
+        +abandon()
+    }
+    class WindowsRecording {
         <<struct>>
     }
-    class UnsupportedPlatform {
+    class Listener {
         <<struct>>
     }
-    WindowsPlatform ..|> PlatformInfo : implements
-    UnsupportedPlatform ..|> PlatformInfo : implements
+    class WindowsSessionLock {
+        <<struct>>
+    }
+    class Lease {
+        <<struct>>
+    }
+    WindowsRecording ..|> WindowCatalog
+    WindowsRecording ..|> NativeInput
+    Listener ..|> InputListener
+    WindowsSessionLock ..|> SessionLock
+    Lease ..|> SessionLease

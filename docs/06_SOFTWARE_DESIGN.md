@@ -1,18 +1,30 @@
 # Software design
 
-## Implemented foundation
+## Application shell
 
-The application builds a single `AppState` from a `PlatformInfo` trait implementation and a `SessionCoordinator`. Tauri manages that state for its process lifetime. The coordinator owns a private snapshot and returns a copy. The revision is zero at startup and remains zero throughout this milestone. There is no session mutation route.
-
-The Windows module identifies the compiled Windows target and reports unimplemented capabilities. The fallback identifies the actual compiled OS and reports native feature capabilities as unsupported. The adapter owns no native handles. The app returns naturally through Tauri's window lifecycle. Startup failure reports a stable application error and a diagnostic to stderr.
-
-React renders its Home feature in the app shell. `useFoundation` queries the three typed calls in `src/lib/ipc.ts` and owns loading, ready and error states. Retry repeats the same read-only queries. The view derives labels from Rust responses. It offers no feature execution controls.
+Tauri manages `AppState` with platform metadata and the Windows recording service. The service owns the single mutable coordinator. Home reads static metadata and capabilities through `useFoundation`. Home, the sidebar and Recording consume the same revision-checked application-level session reader. Periodic queries recover from missed events. Failed or overdue reads display unavailable session status.
 
 [Domain models](diagrams/class/domain-models.mmd) · [Backend services](diagrams/class/backend-services.mmd) · [Platform interface](diagrams/class/platform-interfaces.mmd) · [Startup](diagrams/sequence/application-startup.mmd) · [Foundation IPC](diagrams/sequence/foundation-ipc.mmd)
 
+## Implemented recording design
+
+The production Windows app delegates to one `RecordingService`. A coordinator mutex protects the latest snapshot and draft. The worker serializes lifecycle controls and native input without holding that lock during platform calls. The catalog issues generation-scoped target tokens, and the Windows adapter resolves and checks window and process identity before setup. The input adapter tests foreground and client hit at callback time, using the selected window root and client-relative coordinates.
+
+A worker owns its Win32 hook handles, destruction watcher and named mutex lease. Starting precedes setup, and Recording begins only after hooks report readiness. Stop, terminal failure and app cancellation close input admission and run teardown. Stopping holds the reservation until hook teardown and mutex release succeed. A cleanup error marks the draft incomplete and keeps the session reserved while retries run. App shutdown signals cancellation and joins the worker.
+
+The native batch holds up to 64 actions. At 1,000 actions or 15 minutes, the session stops with an incomplete draft. An eight-entry command channel is separate from native actions, and native controls occupy their own slot with F9 priority. Shutdown uses a separate flag. The worker drains the current batch in order before applying its native control. The adapter disarms later input in that batch and rejects old hook timestamps when rearming. React uses session notifications to refresh snapshots, with periodic reads as fallback.
+
+## REC-001-FIX lifecycle corrections
+
+Reservation clears the previous attempt error and preserves the draft. Replacing a nonempty draft requires approval bound to the Idle revision. A new draft becomes authoritative only after the desktop lease, identity, hooks and status indicator are ready. Startup errors are published on the snapshot without writing into the previous draft.
+
+The owner thread creates and destroys a native indicator with no WebView. Its pointer rectangle is excluded from admission. Win32 capture exclusion is requested as best effort. A later capture feature must verify isolation before relying on it. Active target validation uses a retained process handle with a verified creation timestamp. The callback still uses inexpensive foreground and target checks.
+
+Each worker iteration checks target liveness, pumps input, preserves the first detected fault, then revalidates before honoring shutdown or stop. Stop drains the observed batch through the worker boundary. An intentional stop with no detected fault completes after teardown and mutex release. Cleanup retries preserve the earlier termination cause. Unexpected listener unwinds enter teardown with native owners still in scope. UI controls have a two-second deadline.
+
 ## Approved design and deferred behavior
 
-The coordinator will arbitrate recording and replay so only one can be active. Add concrete enums and legal transitions with feature specifications. Use structured errors with stable codes and safe IPC messages, and use deterministic templates to create editable descriptions from validated actions.
+Future replay will use the same reservation boundary. REC-001 uses closed recording actions, structured errors and deterministic instructions. Screenshot capture, image review, storage and replay retain their own future acceptance criteria.
 
 Use bounded queues between native callbacks and workers. Callbacks admit allowlisted signals and return promptly. Define a fail-safe overflow policy before enabling a listener. On cancellation or error, stop admission and processing, release native resources, join workers and publish the authoritative snapshot. Emergency stop must trigger cooperative cancellation without relying on UI event delivery. Repeated listener cleanup, multi-monitor and DPI handling, the Windows foreground race, and the earlier unexplained click require tests.
 

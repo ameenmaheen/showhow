@@ -2,15 +2,28 @@
 
 ## Implemented commands
 
-All commands take no arguments. Rust DTO fields use snake_case and Serde writes camelCase on the wire. The local `main` WebView has exactly the three custom command permissions. Remote origins have no capability entry. Startup restricts navigation to the bundled origin and denies new WebView windows. Bundled assets and the Tauri IPC transport are allowlisted by the CSP.
+Foundation commands take no arguments. Recording requests are listed below. Rust DTO fields use snake_case and Serde writes camelCase on the wire. The local `main` WebView has the foundation and recording command grants plus event listen and unlisten. Remote origins have no capability entry. Startup restricts navigation to the bundled origin and denies new WebView windows. Bundled assets and the Tauri IPC transport are allowlisted by the CSP.
 
 | Command | Response |
 | --- | --- |
 | `get_app_info` | `name`, Cargo `version`, Rust target OS `platform`, Rust target CPU `architecture` |
 | `get_platform_capabilities` | `recording`, `replay`, `screenshotCapture`, `redaction`, `pdfExport`, `workflowImport` |
-| `get_session_state` | `state: "idle"` and `revision: 0` from the coordinator |
+| `get_session_state` | Current state and process-monotonic revision. Active snapshots include `sessionId`. Nonzero counts include `actionCount`. |
 
 Status values are `available` for implemented and usable, `notImplemented` for absent product behavior, `unsupported` for incompatible targets, and `unavailable` for an implemented capability temporarily blocked by its environment. The snapshot reads are infallible after state construction. The UI handles transport rejections with a safe retry message. Application errors use `{ code, message }`. The current `startup_failed` failure is reported outside IPC.
+
+## Implemented recording commands
+
+| Command | Request and response |
+| --- | --- |
+| `discover_recording_targets` | No arguments. Returns up to 128 `{ id, displayName }` entries. Refresh replaces earlier target tokens. |
+| `start_recording` | `{ targetId, revision, replaceDraft }` at Idle. A nonempty draft requires explicit `replaceDraft: true` at its current Idle revision. Returns Starting. Setup failure populates snapshot `error` and preserves the previous draft. |
+| `pause_recording`, `resume_recording`, `stop_recording` | `{ command: { sessionId, revision } }`. Returns the resulting authoritative snapshot. Stop can return Stopping while cleanup runs. |
+| `get_recording_draft` | No arguments. Returns an atomic `{ snapshot, draft }`; the draft is nullable and bounded to 1,000 actions. |
+
+The coordinator advances revision on every transition across all sessions in a process. Action counts only increase within a Recording revision. A draft includes its session ID, ordered actions, and a nullable outcome. An incomplete outcome carries an error. Commands reject stale session IDs and revisions. A control that is not acknowledged within two seconds reports `control_timeout`. Query current state after a timeout. A snapshot can carry an `error` until a new reservation. Its first terminal error survives cleanup retries.
+
+Implemented notifications target the local main WebView. `showhow:session-changed` and `showhow:recording-progress` carry a snapshot. `showhow:operation-failed` carries `{ snapshot, error }`. The frontend refreshes snapshots on session notifications and uses periodic queries to recover from missed notifications. It compares revisions and action counts before accepting a response.
 
 ## Planned command contracts
 
@@ -18,8 +31,6 @@ The names and payload outlines below describe future work. IDs are opaque, paths
 
 | Planned commands | Contract outline |
 | --- | --- |
-| `discover_recording_targets` | Return candidate target IDs, safe display names and supported capture options |
-| `start_recording`, `pause_recording`, `resume_recording`, `stop_recording` | Start with a validated target ID and explicit user action; subsequent operations require current session identity and revision; return authoritative snapshots |
 | `get_workflow`, `edit_workflow`, `save_workflow`, `load_workflow` | Read, edit via bounded typed operations and expected revision, or persist and open via app-mediated references |
 | `redact_screenshot` | Validate workflow revision, screenshot ID and image-space rectangles; cover the full selected regions |
 | `export_pdf`, `export_workflow` | Use reviewed workflow revision and approved destination; return a cancellable operation reference |
@@ -33,12 +44,9 @@ Events are notifications. Consumers use authoritative backend snapshots for reco
 
 | Event | Planned payload beyond its identity and revision |
 | --- | --- |
-| `showhow:session-changed` | Session snapshot |
 | `showhow:step-recorded` | Step reference and safe summary |
-| `showhow:recording-progress` | Accepted-step count and status |
 | `showhow:replay-progress` | Step reference, status and progress |
-| `showhow:operation-failed` | Operation or session ID and structured error |
 | `showhow:export-progress` | Operation ID, phase and optional completion count |
 | `showhow:capabilities-changed` | Capability snapshot and capability revision |
 
-Foundation registers no future commands or events.
+REC-001 registers only the implemented foundation and recording commands.

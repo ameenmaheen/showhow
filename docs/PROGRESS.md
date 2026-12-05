@@ -1,8 +1,22 @@
 # Production progress
 
+## REC-001-FIX independent review corrections
+
+- REC-001 is accepted. ChatGPT corrected-source review passed. The user passed all six REC-001-FIX Windows 11 checks. Prior Codex verification passed 25 workspace and 13 isolated core tests, formatting, Clippy, workspace boundaries and both frontend and desktop builds.
+- Draft replacement is explicit and revision-bound. The native worker owns the status indicator and prioritizes known faults over successful completion. Home and Recording use one session reader. [Correction report](reports/REC-001-FIX_IMPLEMENTATION_REPORT.md)
+
+- Active-recording shutdown returned exit code 0. No process remained, and after relaunch a fresh Complete draft contained exactly one F8. The native indicator was visible and absent from the tested ordinary Windows screenshot. Unsaved drafts are memory-only. Persistent saving and an unsaved-work warning are required before release.
+
+## REC-001 native recording
+
+- Implementation complete on `feature/recording-engine`. Windows 11 desktop acceptance **PASS** (all 14 checks user-confirmed). Independent static review found targeted corrections, now tracked in REC-001-FIX.
+- The Recording workspace supports target discovery, native recording controls, in-memory action review and recoverable status. Windows hooks and a named desktop mutex are owned by each recording worker.
+- Future usability improvement: make target windows easier to distinguish while preserving privacy. Discovery currently shows executable names and window ordinals.
+- See the [implementation report](reports/REC-001_IMPLEMENTATION_REPORT.md) for test evidence, desktop acceptance and deferred risks.
+
 ## FND-001 production foundation
 
-- FND-001 is **complete**. Windows 11 desktop acceptance and independent static source review both passed. REC-001 has not started.
+- FND-001 is **complete**. Windows 11 desktop acceptance and independent static source review both passed at milestone closure.
 - The application launched and closed normally. No `showhow-app` process remained, and the terminal reported `ShowHow exit code: 0`.
 - Added the root Cargo workspace, three library crates, minimal local Tauri IPC and React Home. The Rust coordinator reports Idle and the capabilities describe current availability.
 - Eight Rust tests passed, with two core tests also passing independently. The workspace metadata check, formatting, Clippy, TypeScript/Vite and offline unbundled Tauri build passed.

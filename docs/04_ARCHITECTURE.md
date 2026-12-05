@@ -13,9 +13,9 @@ ShowHow is an offline-first modular monolith. The React WebView calls Tauri IPC.
 
 The primary target is Windows 11. An X11 adapter may follow Windows acceptance. The Day 1 spike remains an independent reference. Future runtime data belongs in the user's application data directory. See the [approved ADRs](DECISIONS.md).
 
-## Implemented in FND-001
+## Foundation milestone (historical)
 
-The production window serves bundled Vite assets. App state owns a platform adapter and a single read-only Idle coordinator. The three commands return metadata, capabilities and a snapshot. The Windows adapter reports all product features as unimplemented. Other targets identify the compiled OS and report native capabilities as unsupported. The infrastructure crate establishes its dependency boundary.
+FND-001 established the bundled Vite WebView, local-only Tauri IPC, platform metadata and the coordinator boundary. The current Windows adapter reports recording availability. The infrastructure crate remains a boundary for later I/O.
 
 | Diagram | Meaning |
 | --- | --- |
@@ -24,9 +24,15 @@ The production window serves bundled Vite assets. App state owns a platform adap
 | [Crate dependencies](diagrams/architecture/crate-dependencies.mmd) | Compile-time dependencies |
 | [Platform abstraction](diagrams/architecture/platform-abstraction.mmd) | Trait implementation and selection |
 
+## Implemented in REC-001
+
+The app injects a Windows target catalog, native input adapter, desktop lock and notification sink into the shared recording service. The coordinator owns lifecycle and draft state. Native hooks, the event pump and the mutex lease live on a per-session worker. The Recording feature uses typed IPC and reads backend snapshots independently of event delivery.
+
+The session worker uses direct Win32 hooks and owns a native, nonactivating Recording/Paused indicator. It gates admission on indicator readiness and keeps the earlier draft reviewable until explicitly authorized replacement activates. Home, the sidebar and Recording share one revision-checked session reader with periodic recovery.
+
 ## Planned execution and safety
 
-Use rdev and Win32 for input recording, Enigo for replay, XCap for capture, image for image operations, printpdf for PDF, Serde and JSON for models, and ZIP for packages. Review versions, licenses and offline compatibility as each dependency is introduced. Keep native callbacks nonblocking with bounded queues and cooperative cancellation. The replay emergency stop has a path independent of the WebView.
+REC-001 uses Win32 directly for recording because the spike rdev listener cannot provide the required lifecycle. Planned feature libraries include Enigo for replay, XCap for capture, image for image operations, printpdf for PDF, Serde and JSON for models, and ZIP for packages. Review versions, licenses and offline compatibility as each dependency is introduced. Keep native callbacks nonblocking with bounded queues and cooperative cancellation. The replay emergency stop has a path independent of the WebView.
 
 Recording requires explicit start and visible status, retains allowlisted input only, and excludes replay. Replay requires approval and stops on target mismatch, unexpected focus, cancellation or error. The foreground-to-injection race and earlier extra click remain unresolved. Imported workflows are untrusted data. Validate versioned manifest, actions and assets, bound archive expansion, enforce safe paths, and classify risks locally. Unsupported actions are blocked. Screenshots require review and full-region redaction.
 

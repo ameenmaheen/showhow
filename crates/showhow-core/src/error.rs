@@ -1,0 +1,85 @@
+use serde::Serialize;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct AppError {
+    pub code: &'static str,
+    pub message: &'static str,
+}
+
+impl AppError {
+    pub const REPLACE_REQUIRED: Self = Self::new(
+        "draft_confirmation_required",
+        "Confirm replacement of the current draft before starting.",
+    );
+    pub const INDICATOR: Self = Self::new(
+        "indicator_failed",
+        "The recording status indicator could not be displayed.",
+    );
+    pub const CONTROL_TIMEOUT: Self = Self::new(
+        "control_timeout",
+        "The recording control was not acknowledged. Check the current session or press F9 to stop.",
+    );
+    pub const STARTUP_FAILED: Self = Self::new("startup_failed", "ShowHow could not start.");
+    pub const BUSY: Self = Self::new(
+        "session_busy",
+        "A recording session is already active or shutting down.",
+    );
+    pub const STALE: Self = Self::new(
+        "stale_session",
+        "The session changed. Refresh and try again.",
+    );
+    pub const INVALID_STATE: Self = Self::new(
+        "invalid_state",
+        "That control is unavailable in the current session state.",
+    );
+    pub const INVALID_TARGET: Self = Self::new(
+        "invalid_target",
+        "The selected window is no longer available. Refresh the target list.",
+    );
+    pub const UNSUPPORTED: Self =
+        Self::new("unsupported", "Recording is unavailable on this platform.");
+    pub const DISCOVERY: Self = Self::new(
+        "discovery_failed",
+        "ShowHow could not enumerate target windows.",
+    );
+    pub const LISTENER: Self = Self::new(
+        "listener_failed",
+        "ShowHow could not initialize or continue native input collection.",
+    );
+    pub const LOCK_BUSY: Self = Self::new(
+        "desktop_busy",
+        "Another ShowHow instance owns the desktop session.",
+    );
+    pub const LOCK_FAILED: Self = Self::new(
+        "desktop_lock_failed",
+        "ShowHow could not acquire the desktop session lock.",
+    );
+    pub const LOCK_ABANDONED: Self = Self::new(
+        "desktop_lock_abandoned",
+        "A previous ShowHow session ended unexpectedly. Try starting again.",
+    );
+    pub const CLEANUP: Self = Self::new(
+        "cleanup_incomplete",
+        "Native cleanup did not finish. New sessions are blocked while cleanup is retried.",
+    );
+    pub const OVERFLOW: Self = Self::new(
+        "input_overflow",
+        "Input arrived faster than it could be recorded. The draft is incomplete.",
+    );
+    pub const ACTION_LIMIT: Self = Self::new(
+        "action_limit",
+        "The recording action limit was reached. The draft is incomplete.",
+    );
+    pub const TIME_LIMIT: Self = Self::new(
+        "time_limit",
+        "The recording time limit was reached. The draft is incomplete.",
+    );
+    pub const INTERNAL: Self = Self::new(
+        "internal_error",
+        "ShowHow could not complete the operation.",
+    );
+
+    const fn new(code: &'static str, message: &'static str) -> Self {
+        Self { code, message }
+    }
+}

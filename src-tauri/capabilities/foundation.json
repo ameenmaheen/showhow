@@ -8,6 +8,14 @@
   "permissions": [
     "allow-get-app-info",
     "allow-get-platform-capabilities",
-    "allow-get-session-state"
+    "allow-get-session-state",
+    "allow-discover-recording-targets",
+    "allow-start-recording",
+    "allow-pause-recording",
+    "allow-resume-recording",
+    "allow-stop-recording",
+    "allow-get-recording-draft",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten"
   ]
 }

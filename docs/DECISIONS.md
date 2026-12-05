@@ -64,3 +64,11 @@
 | ADR-025 | Mock platform adapters for independent core testing | Verify business logic without real desktop input. | Use test doubles for ports where services require them. | Approved | Test platform injected in app DTO test; coordinator tests need no adapter. |
 | ADR-026 | Documentation-as-Code using Markdown, Mermaid and Git | Review design alongside source. | Track editable Markdown and Mermaid sources. | Approved | Implemented. |
 | ADR-027 | Documentation and diagram maintenance as part of Definition of Done | Keep implementation and integration contracts traceable. | Update affected docs and diagrams with each milestone. | Approved | Applied to FND-001. |
+
+## REC-001 native listener implementation
+
+The locked rdev 0.5.3 Windows listener installs process-global callback state, translates keypresses to names before application filtering, and enters GetMessageA without exposing hook handles or an unhook-and-join contract. Day 1 stopped by exiting its process. Keeping rdev or wrapping it in a child process would either retain this lifecycle constraint or add process supervision. REC-001 chooses worker-owned Win32 hooks behind the approved ports so filtering precedes domain event creation and the worker can explicitly close hooks before releasing the desktop session. The 27 architecture decisions remain in effect.
+
+## REC-001-FIX review corrections
+
+The recording worker owns a small Win32 status window with no WebView capabilities. Readiness is required before activating the draft. This keeps the indicator lifecycle on the hook owner thread and avoids focus-dependent UI status. Draft replacement uses the current Idle revision and an explicit approval bit. Startup errors remain on the session snapshot. The first known terminal fault takes priority over clean completion. These corrections preserve ADR-001 through ADR-027.
