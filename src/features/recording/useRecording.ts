@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   discoverRecordingTargets, editWorkflow, getRecordingDraft, getSessionState, onRecordingChange,
-  pauseRecording, resumeRecording, startRecording, stopRecording,
+  pauseRecording, redactScreenshot, resumeRecording, startRecording, stopRecording,
 } from '../../lib/ipc';
 import type { SessionSnapshot } from '../../types/foundation';
-import type { RecordingDraft, RecordingTarget, WorkflowEdit } from '../../types/recording';
+import type { RecordingDraft, RecordingTarget, RedactionSelection, WorkflowEdit } from '../../types/recording';
 
 const controls = { pause: pauseRecording, resume: resumeRecording, stop: stopRecording };
 
@@ -147,22 +147,30 @@ export function useRecording() {
     });
   }
 
-  function edit(change: WorkflowEdit) {
+  function changeDraft(send: (version: { sessionId: number; contentRevision: number }) => ReturnType<typeof editWorkflow>) {
     if (!draftReady || session?.state !== 'idle' || !review?.draft?.workflow) return Promise.resolve(false);
-    const command = { sessionId: review.draft.sessionId, contentRevision: review.contentRevision, edit: change };
+    const version = { sessionId: review.draft.sessionId, contentRevision: review.contentRevision };
     return request(async () => {
-      const updated = await editWorkflow(command);
+      const updated = await send(version);
       if (accept(updated.snapshot)) {
         setReview({ revision: updated.snapshot.revision, contentRevision: updated.snapshot.contentRevision ?? 0, draft: updated.draft, requiresReplacement: updated.requiresReplacement });
       }
     });
   }
 
+  function edit(change: WorkflowEdit) {
+    return changeDraft((version) => editWorkflow({ ...version, edit: change }));
+  }
+
+  function redact(stepId: number, imageId: string, selection: RedactionSelection) {
+    return changeDraft((version) => redactScreenshot({ ...version, stepId, imageId, selection, confirmed: true }));
+  }
+
   const activeReview = session?.state === 'recording' || session?.state === 'paused';
   const draft = review?.draft ?? null;
   return {
     session, draft: activeReview && draft?.sessionId !== session.sessionId ? null : draft, draftReady,
-    targets, selected, select: choose, busy, error, connectionError, refresh, start, control, edit,
+    targets, selected, select: choose, busy, error, connectionError, refresh, start, control, edit, redact,
     confirmation, cancelReplacement: () => setApproval(undefined), confirmReplacement,
     screenshots, changeScreenshots: (enabled: boolean) => { setApproval(undefined); setScreenshots(enabled); },
   };

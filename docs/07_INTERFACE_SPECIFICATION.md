@@ -52,3 +52,8 @@ Events are notifications. Consumers use authoritative backend snapshots for reco
 | `showhow:capabilities-changed` | Capability snapshot and capability revision |
 
 CAP-001 adds the current-draft preview command, and EDT-001 adds the revision-checked edit command. High-quality image bytes remain in Rust memory.
+
+
+## RED-001 implemented IPC
+
+The trusted local main webview invokes `redact_screenshot` with a `command` containing `sessionId`, `contentRevision`, `stepId`, `imageId`, `confirmed: true` and `selection`. Selection contains `viewport: { width, height }`, `start: { x, y }` and `end: { x, y }` in viewport-relative CSS pixels. Rust uses the current thumbnail dimensions to derive the contain rectangle and validates the draft, ownership and selection. Successful responses return the updated recording review snapshot and a new image ID. Preview requests must use that new ID. Structured errors cover invalid selections, stale or missing images, busy state and encoding failure. None of these errors publishes a partial edit.

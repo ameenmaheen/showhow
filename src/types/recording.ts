@@ -84,3 +84,18 @@ export interface WorkflowCommand {
   contentRevision: number;
   edit: WorkflowEdit;
 }
+
+export interface RedactionSelection {
+  viewport: { width: number; height: number };
+  start: { x: number; y: number };
+  end: { x: number; y: number };
+}
+
+export interface RedactionCommand {
+  sessionId: number;
+  contentRevision: number;
+  stepId: number;
+  imageId: string;
+  confirmed: boolean;
+  selection: RedactionSelection;
+}

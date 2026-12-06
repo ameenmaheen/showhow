@@ -1,5 +1,14 @@
 # Production progress
 
+## Milestone Definition of Done
+
+- Record independent source review and desktop results separately from automation. After closure, verify that accepted main and annotated milestone tags match origin GitHub refs. Record the synchronization result.
+
+## RED-001 permanent screenshot redaction
+
+- Implemented permanent opaque-black replacement of selected retained screenshot pixels and sanitized thumbnail regeneration. Independent source review passed. The user confirmed all six Windows 11 desktop acceptance checks passed. See the [RED-001 implementation report](reports/RED-001_IMPLEMENTATION_REPORT.md).
+- EDT-001 is closed locally at `milestone/edt-001-step-editor`. RED-001 is under review on `feature/screenshot-redaction`.
+
 ## EDT-001 workflow editor
 
 - Accepted on 2026-12-06. Independent source review passed. User Windows 11 acceptance passed T01–T06, including a 902 × 532 retained asset. Prior automated evidence was 49 workspace and 32 isolated core tests.

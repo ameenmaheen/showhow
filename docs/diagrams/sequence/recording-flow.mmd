@@ -43,3 +43,12 @@ sequenceDiagram
         IPC->>Core: Validate Idle and apply one edit
         Core-->>UI: Updated atomic review snapshot
     end
+
+
+    opt Permanent redaction confirmed in the Idle editor
+        UI->>IPC: Redact by revision, step and current image ID
+        IPC->>Core: Validate consent and map viewport rectangle
+        Core->>Core: Stage black pixels and encode via thumbnail port
+        Core->>Core: Recheck revision and publish image and thumbnail
+        Core-->>UI: Updated review with new preview ID
+    end

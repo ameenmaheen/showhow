@@ -6,6 +6,7 @@ mod domain;
 mod error;
 mod ports;
 mod recording;
+mod redaction;
 mod workflow;
 
 pub use capture::{
@@ -18,6 +19,7 @@ pub use domain::*;
 pub use error::AppError;
 pub use ports::*;
 pub use recording::RecordingService;
+pub use redaction::RedactionCommand;
 pub use workflow::{WorkflowCommand, WorkflowDraft};
 
 use serde::Serialize;

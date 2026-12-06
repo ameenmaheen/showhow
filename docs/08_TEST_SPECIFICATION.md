@@ -42,3 +42,8 @@ Automated cases cover completed recording conversion, title and instruction edit
 ## Deferred product acceptance
 
 Use harmless local windows and explicitly authorized sessions. Test repeated native listener setup and cleanup, mouse target and focus changes, cancellation and independent emergency stop, multiple monitors and DPI, complete selected-region redaction, offline install, integrated PDF and package interchange, invalid and oversized archives, unknown action rejection and absence of arbitrary typed text in persistent data. Track the Day 1 foreground race and unexplained additional click through replay hardening.
+
+
+## RED-001 verification and acceptance
+
+Automated coverage includes exact retained RGBA pixels inside and outside the rectangle, PNG decoding including alpha and boundaries, downscaled previews, reverse dragging and letterbox mapping, edge rounding, repeated overlap, removed images, stale revisions, Idle enforcement and encoding failure atomicity. Independent source review passed. The user confirmed six of six Windows 11 desktop acceptance checks passed. Follow the exact synthetic-target procedure in the [RED-001 implementation report](reports/RED-001_IMPLEMENTATION_REPORT.md).

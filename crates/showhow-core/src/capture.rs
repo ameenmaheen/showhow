@@ -69,6 +69,7 @@ pub struct AssetMetadata {
     pub coordinate_space: ImageCoordinateSpace,
 }
 
+#[derive(Clone)]
 pub struct ScreenshotAsset {
     pub rgba: Vec<u8>,
     pub metadata: AssetMetadata,
@@ -117,4 +118,10 @@ pub trait ScreenshotCapture: Send {
 
 pub trait ScreenshotEncoder: Send + Sync {
     fn encode(&self, frame: ScreenshotFrame) -> Result<EncodedPreview, CaptureFailure>;
+    fn thumbnail(
+        &self,
+        asset: &ScreenshotAsset,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, CaptureFailure>;
 }

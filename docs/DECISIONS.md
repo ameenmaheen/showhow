@@ -90,3 +90,8 @@ CAP-R02 is deferred. Production redaction and PDF export require bounded higher-
 The recording coordinator remains the only draft authority. Clean completion derives ordered workflow steps with stable IDs. Recorded action data and editable instructions have separate fields. Manual steps carry no action. An Idle-only edit advances content and lifecycle revisions and invalidates stale replacement approval.
 
 CAP-R02 retains a bounded RGBA8 asset separately from its PNG thumbnail. The combined draft budget includes both representations. Removing a screenshot or its step evicts both buffers and the preview ID in the same edit. Existing XCap authorization, isolation, expiry and cancellation remain. No ADR is replaced.
+
+
+## RED-001 implementation decision
+
+Apply permanent redaction by replacing every selected retained RGBA pixel with opaque black. An overlay leaves the underlying pixels available, and blur does not reliably remove sensitive information. Regenerate the thumbnail from the sanitized asset and rotate the image ID in one revision-checked edit. This removes access through the old ID and provides no undo. Previously delivered preview bytes cannot be recalled. The 27 approved ADRs remain in force.

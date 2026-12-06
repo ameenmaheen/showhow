@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { getScreenshotPreview } from '../../lib/ipc';
+import { RedactionSurface, type RedactionControls } from './RedactionSurface';
 import type { CaptureState } from '../../types/recording';
 
 const reasons = {
@@ -20,9 +21,10 @@ export function captureLabel(capture: CaptureState) {
   return `Screenshot ${capture.status}. ${reasons[capture.reason]}`;
 }
 
-export function CapturePreview({ sessionId, imageId, close }: {
-  sessionId: number; imageId: string; close: () => void;
+export function CapturePreview({ sessionId, imageId, close, redaction }: {
+  sessionId: number; imageId: string; close: () => void; redaction?: RedactionControls;
 }) {
+  const [selecting, setSelecting] = useState(false);
   const [result, setResult] = useState<{ id: string; url?: string }>();
   useEffect(() => {
     let disposed = false;
@@ -43,8 +45,13 @@ export function CapturePreview({ sessionId, imageId, close }: {
 
   return <div>
     <button type="button" onClick={close}>Hide screenshot</button>
+    {redaction && result?.id === imageId && result.url && !selecting && (
+      <button type="button" disabled={redaction.disabled} onClick={() => setSelecting(true)}>Select redaction</button>
+    )}
     {result?.id !== imageId ? <p role="status">Loading screenshot</p> : result.url
-      ? <img className="capture-preview" src={result.url} alt="Recorded target window" />
+      ? selecting && redaction
+        ? <RedactionSurface url={result.url} controls={redaction} cancel={() => setSelecting(false)} />
+        : <img className="capture-preview" src={result.url} alt="Recorded target window" />
       : <p role="status">Screenshot preview unavailable</p>}
   </div>;
 }

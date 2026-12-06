@@ -11,6 +11,7 @@ impl PlatformInfo for WindowsPlatform {
         PlatformCapabilities {
             recording: CapabilityStatus::Available,
             screenshot_capture: CapabilityStatus::Available,
+            redaction: CapabilityStatus::Available,
             ..super::capability_report(CapabilityStatus::NotImplemented)
         }
     }

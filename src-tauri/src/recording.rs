@@ -2,7 +2,8 @@ use crate::foundation::AppState;
 use serde::Serialize;
 use showhow_core::{
     AppError, RecordingControl, RecordingDraft, RecordingEvent, RecordingEvents, RecordingService,
-    RecordingTarget, SessionCommand, SessionId, SessionSnapshot, TargetId, WorkflowCommand,
+    RecordingTarget, RedactionCommand, SessionCommand, SessionId, SessionSnapshot, TargetId,
+    WorkflowCommand,
 };
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, EventTarget, State};
@@ -142,6 +143,19 @@ pub fn edit_workflow(
 }
 
 #[tauri::command]
+pub async fn redact_screenshot(
+    state: State<'_, AppState>,
+    command: RedactionCommand,
+) -> Result<RecordingReview, AppError> {
+    let service = service(&state)?;
+    let (snapshot, draft) =
+        tauri::async_runtime::spawn_blocking(move || service.redact_screenshot(command))
+            .await
+            .map_err(|_| AppError::INTERNAL)??;
+    Ok(RecordingReview::new(snapshot, draft))
+}
+
+#[tauri::command]
 pub fn get_screenshot_preview(
     state: State<'_, AppState>,
     session_id: SessionId,
@@ -201,6 +215,24 @@ mod tests {
                     "dpi": 96, "coordinateSpace": "targetWindowPixels" },
             })
         );
+        Ok(())
+    }
+
+    #[test]
+    fn redaction_wire_requires_confirmation_and_rejects_extra_coordinate_fields()
+    -> serde_json::Result<()> {
+        let request = json!({
+            "sessionId": 1, "contentRevision": 4, "stepId": 1, "imageId": "1-1", "confirmed": true,
+            "selection": { "viewport": { "width": 500.0, "height": 360.0 },
+                "start": { "x": 30.0, "y": 40.0 }, "end": { "x": 65.0, "y": 70.0 } }
+        });
+        serde_json::from_value::<RedactionCommand>(request.clone())?;
+        let mut missing = request.clone();
+        missing.as_object_mut().unwrap().remove("confirmed");
+        assert!(serde_json::from_value::<RedactionCommand>(missing).is_err());
+        let mut invalid = request;
+        invalid["selection"]["space"] = json!("targetClientPixels");
+        assert!(serde_json::from_value::<RedactionCommand>(invalid).is_err());
         Ok(())
     }
 

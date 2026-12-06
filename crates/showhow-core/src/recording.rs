@@ -48,6 +48,8 @@ pub struct RecordingService {
     shared: Arc<Shared>,
     catalog: Arc<dyn WindowCatalog>,
     worker: Mutex<Option<Worker>>,
+    redaction: Mutex<()>,
+    thumbnail_encoder: Option<Arc<dyn crate::ScreenshotEncoder>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -75,13 +77,16 @@ impl RecordingService {
             }),
             catalog,
             worker: Mutex::new(None),
+            redaction: Mutex::new(()),
+            thumbnail_encoder: None,
         }
     }
 
-    pub fn with_screenshots(self, encoder: Arc<dyn crate::ScreenshotEncoder>) -> Self {
-        if let Ok(worker) = CaptureWorker::spawn(Arc::downgrade(&self.shared), encoder) {
+    pub fn with_screenshots(mut self, encoder: Arc<dyn crate::ScreenshotEncoder>) -> Self {
+        if let Ok(worker) = CaptureWorker::spawn(Arc::downgrade(&self.shared), encoder.clone()) {
             let _ = self.shared.capture.set(worker);
         }
+        self.thumbnail_encoder = Some(encoder);
         self
     }
 
@@ -114,6 +119,37 @@ impl RecordingService {
     ) -> Result<(SessionSnapshot, Option<RecordingDraft>), AppError> {
         let mut coordinator = lock(&self.shared.coordinator);
         coordinator.edit_workflow(command)?;
+        Ok((coordinator.snapshot(), coordinator.draft()))
+    }
+
+    pub fn redact_screenshot(
+        &self,
+        command: crate::RedactionCommand,
+    ) -> Result<(SessionSnapshot, Option<RecordingDraft>), AppError> {
+        // At most one bounded staging asset. The recording coordinator is never
+        // held across pixel processing or PNG encoding.
+        let _work = self.redaction.try_lock().map_err(|_| AppError::BUSY)?;
+        if self.shared.closing.load(Ordering::Acquire) {
+            return Err(AppError::BUSY);
+        }
+        let mut prepared = lock(&self.shared.coordinator).prepare_redaction(&command)?;
+        prepared.apply();
+        let encoder = self
+            .thumbnail_encoder
+            .as_ref()
+            .ok_or(AppError::REDACTION_FAILED)?;
+        let preview = encoder
+            .thumbnail(
+                &prepared.asset,
+                prepared.preview_width,
+                prepared.preview_height,
+            )
+            .map_err(|_| AppError::REDACTION_FAILED)?;
+        let mut coordinator = lock(&self.shared.coordinator);
+        if self.shared.closing.load(Ordering::Acquire) {
+            return Err(AppError::BUSY);
+        }
+        coordinator.commit_redaction(&command, prepared, preview)?;
         Ok((coordinator.snapshot(), coordinator.draft()))
     }
 

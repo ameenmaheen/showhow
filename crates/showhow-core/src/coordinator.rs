@@ -2,6 +2,7 @@ use crate::capture::{
     CaptureFailure, CaptureKey, CaptureState, EncodedPreview, MAX_DRAFT_IMAGE_BYTES,
     MAX_IMAGE_BYTES, MAX_PREVIEW_BYTES, MAX_PREVIEWS, ScreenshotAsset,
 };
+use crate::redaction::{PreparedRedaction, RedactionCommand};
 use crate::{
     AppError, InputSample, RecordedAction, RecordingDraft, RecordingOutcome, SessionCommand,
     SessionId, SessionSnapshot, SessionState,
@@ -51,18 +52,23 @@ impl SessionCoordinator {
         self.draft.clone()
     }
 
+    fn check_edit(&self, session: SessionId, content_revision: u64) -> Result<(), AppError> {
+        if self.snapshot.state != SessionState::Idle {
+            return Err(AppError::BUSY);
+        }
+        if self.snapshot.content_revision != content_revision
+            || self.draft.as_ref().map(|draft| draft.session_id) != Some(session)
+        {
+            return Err(AppError::STALE);
+        }
+        Ok(())
+    }
+
     pub(crate) fn edit_workflow(
         &mut self,
         command: crate::WorkflowCommand,
     ) -> Result<(), AppError> {
-        if self.snapshot.state != SessionState::Idle {
-            return Err(AppError::BUSY);
-        }
-        if self.snapshot.content_revision != command.content_revision
-            || self.draft.as_ref().map(|draft| draft.session_id) != Some(command.session_id)
-        {
-            return Err(AppError::STALE);
-        }
+        self.check_edit(command.session_id, command.content_revision)?;
         let draft = self.draft.as_mut().ok_or(AppError::WORKFLOW_UNAVAILABLE)?;
         let workflow = draft
             .workflow
@@ -80,6 +86,111 @@ impl SessionCoordinator {
         }
         self.snapshot.content_revision += 1;
         // Invalidate any draft replacement approval based on the pre-edit Idle revision.
+        self.snapshot.revision += 1;
+        Ok(())
+    }
+
+    fn redaction_image(
+        &self,
+        command: &RedactionCommand,
+    ) -> Result<(&RetainedImage, u32, u32), AppError> {
+        self.check_edit(command.session_id, command.content_revision)?;
+        if !command.confirmed || command.image_id.len() > 48 {
+            return Err(AppError::INVALID_REDACTION);
+        }
+        let step = self
+            .draft
+            .as_ref()
+            .and_then(|draft| draft.workflow.as_ref())
+            .ok_or(AppError::WORKFLOW_UNAVAILABLE)?
+            .steps
+            .iter()
+            .find(|step| step.id == command.step_id);
+        let Some(CaptureState::Captured {
+            image_id,
+            width,
+            height,
+            ..
+        }) = step.and_then(|step| step.capture.as_ref())
+        else {
+            return Err(AppError::PREVIEW_UNAVAILABLE);
+        };
+        if image_id != &command.image_id {
+            return Err(AppError::PREVIEW_UNAVAILABLE);
+        }
+        let image = self
+            .images
+            .get(image_id)
+            .ok_or(AppError::PREVIEW_UNAVAILABLE)?;
+        Ok((image, *width, *height))
+    }
+
+    pub(crate) fn prepare_redaction(
+        &self,
+        command: &RedactionCommand,
+    ) -> Result<PreparedRedaction, AppError> {
+        let (image, width, height) = self.redaction_image(command)?;
+        PreparedRedaction::new(&command.selection, &image.asset, width, height)
+    }
+
+    pub(crate) fn commit_redaction(
+        &mut self,
+        command: &RedactionCommand,
+        prepared: PreparedRedaction,
+        preview: Vec<u8>,
+    ) -> Result<(), AppError> {
+        let (original, width, height) = self.redaction_image(command)?;
+        let preview_bytes = self.preview_bytes - original.preview.len() + preview.len();
+        let total_image_bytes = self.total_image_bytes - original.preview.len() + preview.len();
+        if preview.is_empty()
+            || preview.len() > MAX_IMAGE_BYTES
+            || preview_bytes > MAX_PREVIEW_BYTES
+            || total_image_bytes > MAX_DRAFT_IMAGE_BYTES
+            || prepared.asset.metadata != original.asset.metadata
+            || !prepared.asset.valid()
+        {
+            return Err(AppError::REDACTION_FAILED);
+        }
+        let image_id = format!(
+            "{}-r{}",
+            command.session_id.0,
+            self.snapshot.content_revision + 1
+        );
+        let replacement = CaptureState::Captured {
+            image_id: image_id.clone(),
+            width,
+            height,
+            asset: prepared.asset.metadata,
+        };
+        let draft = self.draft.as_mut().ok_or(AppError::WORKFLOW_UNAVAILABLE)?;
+        let step = draft
+            .workflow
+            .as_mut()
+            .and_then(|workflow| {
+                workflow
+                    .steps
+                    .iter_mut()
+                    .find(|step| step.id == command.step_id)
+            })
+            .ok_or(AppError::PREVIEW_UNAVAILABLE)?;
+        let mut image = self
+            .images
+            .remove(&command.image_id)
+            .ok_or(AppError::PREVIEW_UNAVAILABLE)?;
+        image.asset.rgba.copy_from_slice(&prepared.asset.rgba);
+        image.preview = preview.into();
+        step.capture = Some(replacement.clone());
+        for action in &mut draft.actions {
+            if matches!(&action.capture, Some(CaptureState::Captured { image_id, .. }) if image_id == &command.image_id)
+            {
+                action.capture = Some(replacement);
+                break;
+            }
+        }
+        self.images.insert(image_id, image);
+        self.preview_bytes = preview_bytes;
+        self.total_image_bytes = total_image_bytes;
+        self.snapshot.content_revision += 1;
         self.snapshot.revision += 1;
         Ok(())
     }

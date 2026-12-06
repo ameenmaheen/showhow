@@ -62,3 +62,15 @@ classDiagram
     WorkflowStep --> CaptureState : optional metadata
     CaptureState --> AssetMetadata : captured dimensions and coordinate space
     Action --> TargetPoint : click and scroll
+
+
+    class RedactionCommand {
+        <<struct>>
+        sessionId
+        contentRevision
+        stepId
+        imageId
+        confirmed
+        selection
+    }
+    RedactionCommand ..> WorkflowStep : validates current image and revision

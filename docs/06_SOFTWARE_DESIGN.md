@@ -45,3 +45,12 @@ Use bounded queues between native callbacks and workers. Callbacks admit allowli
 Use local, versioned workflow files. Generate PDF and portable archives from reviewed data. Validate archive paths, limits, wire schema and action types before any imported content reaches workflow services. Test full selected-region redaction and offline packaging in feature milestones.
 
 [Session state](diagrams/state/session-state.mmd) · [Recording flow](diagrams/sequence/recording-flow.mmd) · [Recording states](diagrams/state/recording-state.mmd) · [Replay flow](diagrams/sequence/replay-flow.mmd) · [Replay states](diagrams/state/replay-state.mmd) · [Export flow](diagrams/sequence/export-flow.mmd)
+
+
+## RED-001 redaction transaction
+
+The selection is in CSS pixels relative to the image viewport. React and Rust use centered contain geometry. Rust derives the drawn rectangle from the trusted thumbnail dimensions, rejects coordinates outside it, normalizes reverse drags, maps to the retained image and rounds leading edges down and trailing edges up. DPI conversion is unnecessary because the viewport and pointer offsets share CSS units. The retained dimensions and coordinate-space metadata stay unchanged.
+
+The service permits one redaction job at a time. It stages a bounded RGBA copy and encodes the replacement thumbnail off the coordinator lock. Before publication the coordinator checks the same Idle session, content revision, step and image version again. The retained allocation is overwritten with the sanitized pixels and the thumbnail and identifier are replaced together. Validation and encoding failures leave both unchanged. A successful edit advances the content revision and makes the previous preview ID inaccessible through IPC. The UI discards stale fetch responses and revokes obsolete blob URLs.
+
+Existing caps remain 1920 × 1080 per retained image, 512 KiB per preview, 8 MiB for thumbnails and 32 MiB for all draft image data. One in-flight edit adds at most 8,294,400 bytes of staged RGBA plus temporary thumbnail encoding allocations. Draft data stays in memory. There is no application-managed unredacted history or undo, and previously delivered preview bytes and system-managed memory cannot be recalled.

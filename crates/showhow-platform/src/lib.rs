@@ -24,7 +24,7 @@ fn capability_report(native: CapabilityStatus) -> PlatformCapabilities {
         recording: native,
         replay: native,
         screenshot_capture: native,
-        redaction: CapabilityStatus::NotImplemented,
+        redaction: native,
         pdf_export: CapabilityStatus::NotImplemented,
         workflow_import: CapabilityStatus::NotImplemented,
     }
@@ -42,10 +42,10 @@ mod tests {
         let capabilities = platform.capabilities();
         assert_eq!(capabilities.recording, CapabilityStatus::Available);
         assert_eq!(capabilities.screenshot_capture, CapabilityStatus::Available);
+        assert_eq!(capabilities.redaction, CapabilityStatus::Available);
         assert!(
             [
                 capabilities.replay,
-                capabilities.redaction,
                 capabilities.pdf_export,
                 capabilities.workflow_import,
             ]
@@ -65,7 +65,7 @@ mod tests {
             capabilities.screenshot_capture,
             CapabilityStatus::Unsupported
         );
-        assert_eq!(capabilities.redaction, CapabilityStatus::NotImplemented);
+        assert_eq!(capabilities.redaction, CapabilityStatus::Unsupported);
         assert_eq!(capabilities.pdf_export, CapabilityStatus::NotImplemented);
         assert_eq!(
             capabilities.workflow_import,

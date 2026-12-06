@@ -586,6 +586,14 @@ impl crate::ScreenshotCapture for Adapter {
 
 struct Encoder;
 impl crate::ScreenshotEncoder for Encoder {
+    fn thumbnail(
+        &self,
+        asset: &crate::ScreenshotAsset,
+        _: u32,
+        _: u32,
+    ) -> Result<Vec<u8>, crate::CaptureFailure> {
+        Ok(asset.rgba.clone())
+    }
     fn encode(
         &self,
         _: crate::ScreenshotFrame,
@@ -1305,4 +1313,282 @@ fn invalid_editor_commands_do_not_mutate_the_workflow_or_revision() {
         service.draft().unwrap().workflow.unwrap().title,
         "Untitled workflow"
     );
+}
+
+#[derive(Default)]
+struct TestRedactionEncoder {
+    fail_thumbnail: AtomicBool,
+    gate: Mutex<Option<(SyncSender<()>, Receiver<()>)>>,
+}
+
+fn original_rgba() -> Vec<u8> {
+    (0..7 * 5).flat_map(|i| [i, 50 + i, 150, 30 + i]).collect()
+}
+
+impl crate::ScreenshotEncoder for TestRedactionEncoder {
+    fn encode(
+        &self,
+        _: crate::ScreenshotFrame,
+    ) -> Result<crate::EncodedPreview, crate::CaptureFailure> {
+        let bytes = original_rgba();
+        let mut asset = test_asset(7, 5);
+        asset.rgba.clone_from(&bytes);
+        Ok(crate::EncodedPreview {
+            asset,
+            bytes,
+            width: 7,
+            height: 5,
+        })
+    }
+
+    fn thumbnail(
+        &self,
+        asset: &crate::ScreenshotAsset,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, crate::CaptureFailure> {
+        assert_eq!((width, height), (7, 5));
+        assert_eq!((asset.metadata.width, asset.metadata.height), (7, 5));
+        let gate = lock(&self.gate).take();
+        if let Some((entered, resume)) = gate {
+            let _ = entered.send(());
+            let _ = resume.recv();
+        }
+        if self.fail_thumbnail.load(Ordering::Acquire) {
+            return Err(crate::CaptureFailure::Encoding);
+        }
+        Ok(asset.rgba.clone())
+    }
+}
+
+fn redaction_fixture(
+    count: usize,
+) -> (Arc<RecordingService>, Arc<TestRedactionEncoder>, Arc<Fake>) {
+    let fake = Arc::new(Fake::default());
+    let encoder = Arc::new(TestRedactionEncoder::default());
+    let service = Arc::new(with_fake(&fake).with_screenshots(encoder.clone()));
+    service
+        .start_with_capture(target(), 0, false, true)
+        .unwrap();
+    wait(|| service.snapshot().state == SessionState::Recording);
+    for index in 0..count {
+        one_sample(&fake, true);
+        wait(|| {
+            service
+                .draft()
+                .unwrap()
+                .actions
+                .get(index)
+                .is_some_and(|a| matches!(a.capture, Some(crate::CaptureState::Captured { .. })))
+        });
+    }
+    service
+        .control(command(service.snapshot()), RecordingControl::Stop)
+        .unwrap();
+    await_worker(&service);
+    (service, encoder, fake)
+}
+
+fn redaction_command(service: &RecordingService, index: usize) -> crate::RedactionCommand {
+    use crate::redaction::{Point, Selection, Viewport};
+    let (snapshot, draft) = service.review();
+    let draft = draft.unwrap();
+    let step = &draft.workflow.unwrap().steps[index];
+    let Some(crate::CaptureState::Captured { image_id, .. }) = &step.capture else {
+        panic!("expected image")
+    };
+    crate::RedactionCommand {
+        session_id: draft.session_id,
+        content_revision: snapshot.content_revision,
+        step_id: step.id,
+        image_id: image_id.clone(),
+        confirmed: true,
+        selection: Selection {
+            viewport: Viewport {
+                width: 14.0,
+                height: 20.0,
+            },
+            start: Point { x: 10.7, y: 12.5 },
+            end: Point { x: 2.1, y: 7.1 },
+        },
+    }
+}
+
+#[test]
+fn permanent_redaction_covers_all_boundary_pixels_and_preserves_every_other_pixel() {
+    use crate::redaction::Point;
+    let (service, _, _) = redaction_fixture(2);
+    let first = redaction_command(&service, 0);
+    let untouched = redaction_command(&service, 1);
+    let original_step = service.draft().unwrap().workflow.unwrap().steps.remove(0);
+    let session = first.session_id;
+    let old_image_id = first.image_id.clone();
+    service.redact_screenshot(first).unwrap();
+    let mut second = redaction_command(&service, 0);
+    let intermediate_id = second.image_id.clone();
+    assert_ne!(intermediate_id, old_image_id);
+    assert_eq!(
+        service.preview(session, &old_image_id),
+        Err(AppError::PREVIEW_UNAVAILABLE)
+    );
+    second.selection.start = Point { x: 0.0, y: 5.0 };
+    second.selection.end = Point { x: 6.0, y: 9.0 };
+    service.redact_screenshot(second).unwrap();
+    assert_eq!(
+        service.preview(session, &intermediate_id),
+        Err(AppError::PREVIEW_UNAVAILABLE)
+    );
+
+    let latest = redaction_command(&service, 0);
+    let bytes = service.preview(session, &latest.image_id).unwrap();
+    let original = original_rgba();
+    for y in 0..5 {
+        for x in 0..7 {
+            let offset = (y * 7 + x) * 4;
+            let masked = ((1..6).contains(&x) && (1..4).contains(&y)) || (x < 3 && y < 2);
+            let expected: &[u8] = if masked {
+                &[0, 0, 0, 255]
+            } else {
+                &original[offset..offset + 4]
+            };
+            assert_eq!(&bytes[offset..offset + 4], expected, "pixel ({x}, {y})");
+        }
+    }
+    assert_eq!(
+        service
+            .preview(session, &untouched.image_id)
+            .unwrap()
+            .as_ref(),
+        original
+    );
+    let step = service.draft().unwrap().workflow.unwrap().steps.remove(0);
+    assert_eq!(step.id, original_step.id);
+    assert_eq!(step.instruction, original_step.instruction);
+    assert!(matches!(
+        step.source,
+        crate::workflow::StepSource::Recorded {
+            sequence: 1,
+            action: Action::Shortcut { key: Shortcut::F8 }
+        }
+    ));
+}
+
+#[test]
+fn invalid_redactions_leave_the_existing_image_and_revision_unchanged() {
+    let (service, _, _) = redaction_fixture(2);
+    let initial = service.snapshot();
+    let expected = redaction_command(&service, 0);
+    for kind in 0..5 {
+        let mut request = redaction_command(&service, 0);
+        let error = match kind {
+            0 => {
+                request.confirmed = false;
+                AppError::INVALID_REDACTION
+            }
+            1 => {
+                request.content_revision -= 1;
+                AppError::STALE
+            }
+            2 => {
+                request.image_id = "missing".into();
+                AppError::PREVIEW_UNAVAILABLE
+            }
+            3 => {
+                request.step_id = redaction_command(&service, 1).step_id;
+                AppError::PREVIEW_UNAVAILABLE
+            }
+            _ => {
+                request.selection.end.y = 0.0;
+                AppError::INVALID_REDACTION
+            }
+        };
+        assert!(matches!(service.redact_screenshot(request), Err(actual) if actual == error));
+        assert_eq!(service.snapshot(), initial);
+        assert_eq!(
+            service
+                .preview(expected.session_id, &expected.image_id)
+                .unwrap()
+                .as_ref(),
+            original_rgba()
+        );
+    }
+    edit(
+        &service,
+        crate::workflow::WorkflowEdit::RemoveScreenshot {
+            step_id: expected.step_id,
+        },
+    )
+    .unwrap();
+    let mut removed = expected;
+    removed.content_revision = service.snapshot().content_revision;
+    assert!(matches!(
+        service.redact_screenshot(removed),
+        Err(AppError::PREVIEW_UNAVAILABLE)
+    ));
+}
+
+#[test]
+fn active_recording_rejects_redaction_of_an_old_draft() {
+    let (service, _, _) = redaction_fixture(1);
+    let request = redaction_command(&service, 0);
+    service
+        .start_with_capture(target(), service.snapshot().revision, true, false)
+        .unwrap();
+    wait(|| service.snapshot().state == SessionState::Recording);
+    assert!(matches!(
+        service.redact_screenshot(request),
+        Err(AppError::BUSY)
+    ));
+}
+
+#[test]
+fn encoding_failure_or_concurrent_edit_cannot_publish_a_partial_redaction() {
+    let (service, encoder, _) = redaction_fixture(1);
+    let original = redaction_command(&service, 0);
+    let before = service.snapshot();
+    encoder.fail_thumbnail.store(true, Ordering::Release);
+    assert!(matches!(
+        service.redact_screenshot(redaction_command(&service, 0)),
+        Err(AppError::REDACTION_FAILED)
+    ));
+    assert_eq!(service.snapshot(), before);
+
+    encoder.fail_thumbnail.store(false, Ordering::Release);
+    let (entered, observed) = mpsc::sync_channel(1);
+    let (release, resume) = mpsc::sync_channel(1);
+    *lock(&encoder.gate) = Some((entered, resume));
+    let worker = {
+        let service = service.clone();
+        thread::spawn(move || service.redact_screenshot(redaction_command(&service, 0)))
+    };
+    observed.recv_timeout(Duration::from_secs(3)).unwrap();
+    edit(
+        &service,
+        crate::workflow::WorkflowEdit::AddManual {
+            instruction: "Concurrent note".into(),
+        },
+    )
+    .unwrap();
+    release.send(()).unwrap();
+    assert!(matches!(worker.join().unwrap(), Err(AppError::STALE)));
+    assert_eq!(
+        service
+            .preview(original.session_id, &original.image_id)
+            .unwrap()
+            .as_ref(),
+        original_rgba()
+    );
+    assert_eq!(redaction_command(&service, 0).image_id, original.image_id);
+
+    // A later successful request leaves pixels outside its rectangle unchanged,
+    // proving that the earlier failed attempts did not alter the retained asset.
+    let mut request = redaction_command(&service, 0);
+    request.selection.start = crate::redaction::Point { x: 0.0, y: 5.0 };
+    request.selection.end = crate::redaction::Point { x: 2.0, y: 7.0 };
+    service.redact_screenshot(request).unwrap();
+    let latest = redaction_command(&service, 0);
+    let bytes = service
+        .preview(latest.session_id, &latest.image_id)
+        .unwrap();
+    assert_eq!(&bytes[4..], &original_rgba()[4..]);
 }

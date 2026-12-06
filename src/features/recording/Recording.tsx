@@ -6,7 +6,7 @@ import type { useRecording } from './useRecording';
 export function Recording({ workspace }: { workspace: ReturnType<typeof useRecording> }) {
   const { session, draft, targets, selected, select, busy, error, connectionError,
     refresh, start, control, draftReady, confirmation, cancelReplacement, confirmReplacement,
-    screenshots, changeScreenshots, edit } = workspace;
+    screenshots, changeScreenshots, edit, redact } = workspace;
   const [openImage, setOpenImage] = useState<{ session: number; id: string }>();
   const phase = connectionError ? undefined : session?.state;
   return (
@@ -61,7 +61,7 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
       </section>
       {draft?.workflow ? (
         <WorkflowEditor key={draft.sessionId} sessionId={draft.sessionId} workflow={draft.workflow}
-          disabled={busy || phase !== 'idle' || !draftReady || confirmation} edit={edit} />
+          disabled={busy || phase !== 'idle' || !draftReady || confirmation} previewReady={draftReady} edit={edit} redact={redact} />
       ) : <section className="panel" aria-labelledby="recording-draft-heading">
         <h2 id="recording-draft-heading">Action review</h2>
         {draft?.outcome?.status === 'complete' && <p>Complete draft · {draft.actions.length} actions</p>}

@@ -4,7 +4,7 @@ ShowHow is a free, offline-first Windows desktop application in development. It 
 
 ## Current status
 
-ShowHow includes a Windows recording workspace with native input filtering, an in-memory action draft and a Rust-owned session shared by Home and Recording. REC-001 is accepted. CAP-001 is accepted for opt-in window capture. EDT-001 adds in-memory workflow editing and separate higher-quality screenshot assets. EDT-001 awaits independent review and Windows 11 desktop acceptance. Review screenshots for sensitive information before sharing. Replay, redaction, PDF export, persistence and workflow interchange remain future milestones. Windows 11 is the required target. Windows 10 testing is excluded and Linux X11 may follow Windows acceptance.
+ShowHow includes a Windows recording workspace with native input filtering, an in-memory action draft and a Rust-owned session shared by Home and Recording. REC-001 is accepted. CAP-001 is accepted for opt-in window capture. EDT-001 adds in-memory workflow editing and separate higher-quality screenshot assets. EDT-001 is accepted. RED-001 adds permanent black redaction in the workflow editor and passed independent review and Windows 11 acceptance. Review screenshots for sensitive information before sharing. Replay, PDF export, persistence and workflow interchange remain future milestones. Windows 11 is the required target. Windows 10 testing is excluded and Linux X11 may follow Windows acceptance.
 
 Run the built app from the repository root in interactive PowerShell with `Start-Process .\target\debug\showhow-app.exe -Wait`. See the [implementation report](docs/reports/FND-001_IMPLEMENTATION_REPORT.md) for offline build commands and acceptance criteria. Day 1's standalone feasibility code is in `spike/`.
 

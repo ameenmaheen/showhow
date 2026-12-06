@@ -1,7 +1,8 @@
 //! In-memory screenshot asset and thumbnail preparation.
 
 use image::{
-    ExtendedColorType, ImageEncoder, RgbaImage, codecs::png::PngEncoder, imageops::thumbnail,
+    ExtendedColorType, ImageBuffer, ImageEncoder, Rgba, RgbaImage, codecs::png::PngEncoder,
+    imageops::thumbnail,
 };
 use showhow_core::{
     AssetMetadata, CaptureFailure, EncodedPreview, ImageCoordinateSpace, MAX_ASSET_HEIGHT,
@@ -38,28 +39,52 @@ impl ScreenshotEncoder for PngPreviewEncoder {
             thumbnail(&source, asset_width, asset_height)
         };
         let (width, height) = fit(asset_width, asset_height, 640, 360);
-        let mut bytes = Vec::new();
-        if (width, height) == asset.dimensions() {
-            encode_png(&asset, &mut bytes)?;
-        } else {
-            encode_png(&thumbnail(&asset, width, height), &mut bytes)?;
-        }
+        let asset = ScreenshotAsset {
+            rgba: asset.into_raw(),
+            metadata: AssetMetadata {
+                width: asset_width,
+                height: asset_height,
+                source_width,
+                source_height,
+                dpi: frame.dpi,
+                coordinate_space: ImageCoordinateSpace::TargetWindowPixels,
+            },
+        };
+        let bytes = self.thumbnail(&asset, width, height)?;
         Ok(EncodedPreview {
             bytes,
             width,
             height,
-            asset: ScreenshotAsset {
-                rgba: asset.into_raw(),
-                metadata: AssetMetadata {
-                    width: asset_width,
-                    height: asset_height,
-                    source_width,
-                    source_height,
-                    dpi: frame.dpi,
-                    coordinate_space: ImageCoordinateSpace::TargetWindowPixels,
-                },
-            },
+            asset,
         })
+    }
+
+    fn thumbnail(
+        &self,
+        asset: &ScreenshotAsset,
+        width: u32,
+        height: u32,
+    ) -> Result<Vec<u8>, CaptureFailure> {
+        let source = asset.metadata;
+        if source.width > MAX_ASSET_WIDTH
+            || source.height > MAX_ASSET_HEIGHT
+            || !(1..=640.min(source.width)).contains(&width)
+            || !(1..=360.min(source.height)).contains(&height)
+            || asset.rgba.len() != source.width as usize * source.height as usize * 4
+        {
+            return Err(CaptureFailure::Encoding);
+        }
+        let mut bytes = Vec::new();
+        if (width, height) == (source.width, source.height) {
+            encode_png(&asset.rgba, width, height, &mut bytes)?;
+        } else {
+            let image =
+                ImageBuffer::<Rgba<u8>, &[u8]>::from_raw(source.width, source.height, &asset.rgba)
+                    .ok_or(CaptureFailure::Encoding)?;
+            let scaled = thumbnail(&image, width, height);
+            encode_png(scaled.as_raw(), width, height, &mut bytes)?;
+        }
+        Ok(bytes)
     }
 }
 
@@ -73,14 +98,14 @@ fn fit(width: u32, height: u32, max_width: u32, max_height: u32) -> (u32, u32) {
     )
 }
 
-fn encode_png(image: &RgbaImage, bytes: &mut Vec<u8>) -> Result<(), CaptureFailure> {
+fn encode_png(
+    rgba: &[u8],
+    width: u32,
+    height: u32,
+    bytes: &mut Vec<u8>,
+) -> Result<(), CaptureFailure> {
     PngEncoder::new(bytes)
-        .write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            ExtendedColorType::Rgba8,
-        )
+        .write_image(rgba, width, height, ExtendedColorType::Rgba8)
         .map_err(|_| CaptureFailure::Encoding)
 }
 
@@ -146,5 +171,86 @@ mod tests {
             (small.asset.metadata.width, small.asset.metadata.height),
             (2, 1)
         );
+    }
+}
+
+#[cfg(test)]
+mod redacted_preview_tests {
+    use super::*;
+
+    #[test]
+    fn sanitized_png_decodes_to_exact_rgba_including_region_edges_and_alpha() {
+        let (width, height) = (9, 7);
+        let baseline: Vec<u8> = (0..width * height)
+            .flat_map(|i| [i as u8, 70, 150, (100 + i) as u8])
+            .collect();
+        let is_masked = |x, y| {
+            ((2..7).contains(&x) && (1..5).contains(&y))
+                || ((0..4).contains(&x) && (3..7).contains(&y))
+        };
+        let mut asset = ScreenshotAsset {
+            rgba: baseline.clone(),
+            metadata: AssetMetadata {
+                width,
+                height,
+                source_width: width,
+                source_height: height,
+                dpi: 144,
+                coordinate_space: ImageCoordinateSpace::TargetWindowPixels,
+            },
+        };
+        for y in 0..height {
+            for x in 0..width {
+                if is_masked(x, y) {
+                    let index = ((y * width + x) * 4) as usize;
+                    asset.rgba[index..index + 4].copy_from_slice(&[0, 0, 0, 255]);
+                }
+            }
+        }
+        let bytes = PngPreviewEncoder.thumbnail(&asset, width, height).unwrap();
+        let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(decoded.dimensions(), (width, height));
+        for (x, y, pixel) in decoded.enumerate_pixels() {
+            let index = ((y * width + x) * 4) as usize;
+            let expected: &[u8] = if is_masked(x, y) {
+                &[0, 0, 0, 255]
+            } else {
+                &baseline[index..index + 4]
+            };
+            assert_eq!(pixel.0.as_slice(), expected, "pixel ({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn scaled_png_is_generated_from_the_sanitized_asset() {
+        let (width, height) = (800, 400);
+        let mut asset = ScreenshotAsset {
+            rgba: vec![255; (width * height * 4) as usize],
+            metadata: AssetMetadata {
+                width,
+                height,
+                source_width: width,
+                source_height: height,
+                dpi: 96,
+                coordinate_space: ImageCoordinateSpace::TargetWindowPixels,
+            },
+        };
+        for row in asset.rgba.chunks_exact_mut((width * 4) as usize) {
+            row[..(width * 2) as usize]
+                .as_chunks_mut::<4>()
+                .0
+                .fill([0, 0, 0, 255]);
+        }
+        let bytes = PngPreviewEncoder.thumbnail(&asset, 400, 200).unwrap();
+        let decoded = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+            .unwrap()
+            .to_rgba8();
+        assert_eq!(decoded.dimensions(), (400, 200));
+        for (_, _, pixel) in decoded.enumerate_pixels().filter(|(x, _, _)| *x < 199) {
+            assert_eq!(pixel.0, [0, 0, 0, 255]);
+        }
+        assert_eq!(decoded.get_pixel(399, 199).0, [255; 4]);
     }
 }

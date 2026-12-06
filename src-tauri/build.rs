@@ -10,6 +10,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "stop_recording",
         "get_recording_draft",
         "edit_workflow",
+        "redact_screenshot",
         "get_screenshot_preview",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))?;

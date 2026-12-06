@@ -7,6 +7,14 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub const INVALID_REDACTION: Self = Self::new(
+        "invalid_redaction",
+        "Select a nonempty region inside the screenshot and confirm permanent redaction.",
+    );
+    pub const REDACTION_FAILED: Self = Self::new(
+        "redaction_failed",
+        "The sanitized preview could not be prepared within the image limits.",
+    );
     pub const WORKFLOW_UNAVAILABLE: Self = Self::new(
         "workflow_unavailable",
         "Finish a recording before editing its workflow.",

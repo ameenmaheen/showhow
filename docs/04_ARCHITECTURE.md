@@ -45,3 +45,8 @@ REC-001 uses Win32 directly for recording because the spike rdev listener cannot
 Recording requires explicit start and visible status, retains allowlisted input only, and excludes replay. Replay requires approval and stops on target mismatch, unexpected focus, cancellation or error. The foreground-to-injection race and earlier extra click remain unresolved. Imported workflows are untrusted data. Validate versioned manifest, actions and assets, bound archive expansion, enforce safe paths, and classify risks locally. Unsupported actions are blocked. Screenshots require review and full-region redaction.
 
 See the [software design](06_SOFTWARE_DESIGN.md), [IPC specification](07_INTERFACE_SPECIFICATION.md) and [test specification](08_TEST_SPECIFICATION.md).
+
+
+## RED-001 permanent screenshot redaction
+
+React previews a rectangle and invokes a restricted local Tauri command after explicit confirmation. The application schedules blocking work off IPC, the Rust core validates the current editable Idle workflow and prepares the pixel edit, and infrastructure encodes the sanitized PNG thumbnail with the existing image crate. The session coordinator publishes the retained bytes and replacement thumbnail in a single revision-checked update. See [recording and editing sequence](diagrams/sequence/recording-flow.mmd) and [domain models](diagrams/class/domain-models.mmd).

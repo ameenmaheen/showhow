@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import type { WorkflowDraft, WorkflowEdit } from '../../types/recording';
+import type { RedactionSelection, WorkflowDraft, WorkflowEdit } from '../../types/recording';
 import { CapturePreview, captureLabel } from './CapturePreview';
 
 interface Props {
   sessionId: number;
   workflow: WorkflowDraft;
   disabled: boolean;
+  previewReady: boolean;
   edit: (change: WorkflowEdit) => Promise<boolean>;
+  redact: (stepId: number, imageId: string, selection: RedactionSelection) => Promise<boolean>;
 }
 
-export function WorkflowEditor({ sessionId, workflow, disabled, edit }: Props) {
-  const [openImage, setOpenImage] = useState<string>();
+export function WorkflowEditor({ sessionId, workflow, disabled, previewReady, edit, redact }: Props) {
+  const [openStep, setOpenStep] = useState<number>();
   const [manual, setManual] = useState('');
 
 
@@ -59,11 +61,13 @@ export function WorkflowEditor({ sessionId, workflow, disabled, edit }: Props) {
                 <>
                   <small>Retained image {capture.asset.width} × {capture.asset.height} px</small>
                   <div className="recording-controls">
-                    {openImage !== capture.imageId && <button type="button" onClick={() => setOpenImage(capture.imageId)}>Show screenshot</button>}
+                    {openStep !== step.id && <button type="button" disabled={!previewReady} onClick={() => setOpenStep(step.id)}>Show screenshot</button>}
                     <button type="button" disabled={disabled}
                       onClick={() => edit({ type: 'removeScreenshot', stepId: step.id })}>Remove screenshot</button>
                   </div>
-                  {openImage === capture.imageId && <CapturePreview sessionId={sessionId} imageId={capture.imageId} close={() => setOpenImage(undefined)} />}
+                  {previewReady && openStep === step.id && <CapturePreview key={capture.imageId} sessionId={sessionId} imageId={capture.imageId}
+                    close={() => setOpenStep(undefined)} redaction={{ width: capture.width, height: capture.height, disabled,
+                      apply: (selection) => redact(step.id, capture.imageId, selection) }} />}
                 </>
               )}
             </li>
