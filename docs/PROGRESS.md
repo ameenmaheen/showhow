@@ -1,6 +1,11 @@
 # Production progress
 
-## 2026-12-05 checkpoint
+## CAP-001 acceptance, 2026-12-06
+
+- ChatGPT corrected-source review passed. The user confirmed Windows 11 desktop acceptance PASS (7/7): capture and association, pause/resume/cancellation, off-target isolation, rapid-action supersession, indicator overlap and target closure, disabled capture, and cleanup with exit code 0.
+- Automated baseline was 42 workspace tests and 27 isolated core tests. The native check-to-call race and non-interruptible XCap calls remain.
+
+## 2026-12-05 checkpoint (historical)
 
 - ChatGPT independently verified that CAP-R01 is addressed in source. The original CAP-T01 desktop check passed. Corrected-build Windows 11 acceptance and CAP-001 milestone acceptance remain pending.
 - Prior Codex verification passed 42 workspace tests, 27 isolated core tests, formatting, Clippy, workspace boundaries, TypeScript/Vite and the offline Tauri debug build.

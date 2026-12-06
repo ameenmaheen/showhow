@@ -1,6 +1,6 @@
 # CAP-001-FIX implementation report
 
-**2026-12-05 checkpoint. Independent corrected-source review PASS for CAP-R01. Corrected-build Windows 11 desktop acceptance and CAP-001 milestone acceptance remain pending.**
+**Accepted on 2026-12-06. Independent corrected-source review PASS. User Windows 11 desktop acceptance PASS (7/7).**
 
 The local checkpoint is on `feature/screenshot-capture`, based on `d0fe5efa958ac092108d8cc4092ddd01216b1f36`. ChatGPT reviewed the original CAP-001 source and required this correction. On that original build the user passed CAP-T01, observing live screenshot capture, preview display and correct action association. The original evidence is retained in the [CAP-001 implementation report](CAP-001_IMPLEMENTATION_REPORT.md).
 
@@ -35,7 +35,11 @@ Seven new mock tests gate native preparation or an in-flight result. They cover 
 
 The tests exercise authorization and result handling without starting live desktop capture. Day 1 experiments were not rerun. The Day 1 spike and feasibility report are unchanged.
 
-## Targeted Windows 11 acceptance
+## User acceptance evidence
+
+The user confirmed capture and association, pause/resume/cancellation, off-target isolation, rapid actions and supersession, indicator overlap and target closure, screenshot-disabled recording, and cleanup with exit code 0. This is separate from the 42 workspace and 27 isolated core automated tests.
+
+## Targeted Windows 11 reproduction
 
 Use standard-user interactive PowerShell. Set up the harmless green/blue WinForms fixture from the [CAP-001 procedure](CAP-001_IMPLEMENTATION_REPORT.md#windows-11-interactive-acceptance) and launch the corrected build.
 

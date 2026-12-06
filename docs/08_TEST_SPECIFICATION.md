@@ -33,7 +33,7 @@ Automated tests cover authorized accepted-action scheduling, disabled and reject
 
 ## CAP-001-FIX verification
 
-Seven gated tests cover target-loss cancellation, pause and resume, stop, supersession, expiry, shutdown before teardown and stale in-flight completion. They simulate native preparation and count mock native starts. Targeted desktop acceptance remains pending. [CAP-001-FIX implementation report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md)
+Seven gated tests cover target-loss cancellation, pause and resume, stop, supersession, expiry, shutdown before teardown and stale in-flight completion. They simulate native preparation and count mock native starts. Corrected-source review passed. User Windows 11 acceptance passed all seven checks on 2026-12-06, with exit code 0 after shutdown. The automated baseline remains 42 workspace tests and 27 isolated core tests. [CAP-001-FIX implementation report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md)
 
 ## Deferred product acceptance
 

@@ -1,6 +1,6 @@
 # CAP-001 implementation report
 
-**Historical CAP-001 implementation.** ChatGPT reviewed this build and identified the CAP-R01 authorization correction. The user passed CAP-T01 for live capture, visible previews and correct action association. See the [CAP-001-FIX report](CAP-001-FIX_IMPLEMENTATION_REPORT.md) for the correction and pending desktop checks.
+**Historical CAP-001 implementation.** ChatGPT reviewed this build and identified the CAP-R01 authorization correction. The user passed CAP-T01 for live capture, visible previews and correct action association. See the [CAP-001-FIX report](CAP-001-FIX_IMPLEMENTATION_REPORT.md) for the correction and 7/7 user-confirmed Windows 11 acceptance on 2026-12-06.
 
 ## Baseline and scope
 
