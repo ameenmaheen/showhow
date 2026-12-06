@@ -7,6 +7,14 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub const WORKFLOW_UNAVAILABLE: Self = Self::new(
+        "workflow_unavailable",
+        "Finish a recording before editing its workflow.",
+    );
+    pub const INVALID_EDIT: Self =
+        Self::new("invalid_edit", "The requested workflow edit is invalid.");
+    pub const STEP_LIMIT: Self =
+        Self::new("step_limit", "This workflow has reached its step limit.");
     pub const CAPTURE_UNAVAILABLE: Self = Self::new(
         "capture_unavailable",
         "Screenshot capture is unavailable. Recording can start with screenshots disabled.",

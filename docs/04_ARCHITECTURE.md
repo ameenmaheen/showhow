@@ -15,7 +15,7 @@ The primary target is Windows 11. An X11 adapter may follow Windows acceptance. 
 
 ## Foundation milestone (historical)
 
-FND-001 established the bundled Vite WebView, local-only Tauri IPC, platform metadata and the coordinator boundary. The current Windows adapter reports recording availability. The infrastructure crate remains a boundary for later I/O.
+FND-001 established the bundled Vite WebView, local-only Tauri IPC, platform metadata and the coordinator boundary. The current Windows adapter reports recording availability. The infrastructure crate prepares in-memory images and remains the boundary for later I/O.
 
 | Diagram | Meaning |
 | --- | --- |
@@ -33,6 +33,10 @@ The session worker uses direct Win32 hooks and owns a native, nonactivating Reco
 ## Implemented in CAP-001
 
 The coordinator attaches screenshot states to accepted actions only. A bounded background worker validates and captures the selected Windows window through an XCap WGC adapter. The infrastructure crate encodes a bounded memory-only PNG preview. Tauri exposes preview bytes separately from recording snapshots and validates the current draft. Screen capture remains opt-in. The Windows adapter rechecks the request through a platform-independent authorization port immediately before entering XCap.
+
+## Implemented in EDT-001
+
+On clean recording completion the coordinator converts recorded rows into an editable workflow with stable step IDs. A typed command permits scoped edits only in Idle at the current draft revision. Recorded steps retain typed action payloads separately from editable instructions. A manual step has documentation text and no action payload. The same coordinator owns capture assets and revokes thumbnail access when screenshots or their steps are removed.
 
 ## Planned execution and safety
 

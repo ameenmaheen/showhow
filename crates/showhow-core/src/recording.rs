@@ -108,6 +108,15 @@ impl RecordingService {
         self.review().1
     }
 
+    pub fn edit_workflow(
+        &self,
+        command: crate::WorkflowCommand,
+    ) -> Result<(SessionSnapshot, Option<RecordingDraft>), AppError> {
+        let mut coordinator = lock(&self.shared.coordinator);
+        coordinator.edit_workflow(command)?;
+        Ok((coordinator.snapshot(), coordinator.draft()))
+    }
+
     pub fn discover(&self) -> Result<Vec<RecordingTarget>, AppError> {
         self.catalog.discover()
     }

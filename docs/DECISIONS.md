@@ -84,3 +84,9 @@ Use a 90 ms settle period, a 750 ms freshness cutoff, one capture worker, two wa
 CAP-R01 adds a read-only authorization port to the capture worker. The adapter checks after native preparation and immediately before invoking XCap. The check holds the coordinator mutex only while reading the current request state. It does not atomically cancel a concurrent native call, and stale results are still discarded. Queue and memory policies remain in force.
 
 CAP-R02 is deferred. Production redaction and PDF export require bounded higher-quality screenshots retained separately from review thumbnails.
+
+## EDT-001 implementation decisions
+
+The recording coordinator remains the only draft authority. Clean completion derives ordered workflow steps with stable IDs. Recorded action data and editable instructions have separate fields. Manual steps carry no action. An Idle-only edit advances content and lifecycle revisions and invalidates stale replacement approval.
+
+CAP-R02 retains a bounded RGBA8 asset separately from its PNG thumbnail. The combined draft budget includes both representations. Removing a screenshot or its step evicts both buffers and the preview ID in the same edit. Existing XCap authorization, isolation, expiry and cancellation remain. No ADR is replaced.

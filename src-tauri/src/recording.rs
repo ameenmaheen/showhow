@@ -2,7 +2,7 @@ use crate::foundation::AppState;
 use serde::Serialize;
 use showhow_core::{
     AppError, RecordingControl, RecordingDraft, RecordingEvent, RecordingEvents, RecordingService,
-    RecordingTarget, SessionCommand, SessionId, SessionSnapshot, TargetId,
+    RecordingTarget, SessionCommand, SessionId, SessionSnapshot, TargetId, WorkflowCommand,
 };
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, EventTarget, State};
@@ -110,12 +110,35 @@ pub async fn stop_recording(
 pub struct RecordingReview {
     snapshot: SessionSnapshot,
     draft: Option<RecordingDraft>,
+    requires_replacement: bool,
+}
+
+impl RecordingReview {
+    fn new(snapshot: SessionSnapshot, draft: Option<RecordingDraft>) -> Self {
+        let requires_replacement = draft
+            .as_ref()
+            .is_some_and(RecordingDraft::requires_replacement);
+        Self {
+            snapshot,
+            draft,
+            requires_replacement,
+        }
+    }
 }
 
 #[tauri::command]
 pub fn get_recording_draft(state: State<'_, AppState>) -> Result<RecordingReview, AppError> {
     let (snapshot, draft) = service(&state)?.review();
-    Ok(RecordingReview { snapshot, draft })
+    Ok(RecordingReview::new(snapshot, draft))
+}
+
+#[tauri::command]
+pub fn edit_workflow(
+    state: State<'_, AppState>,
+    command: WorkflowCommand,
+) -> Result<RecordingReview, AppError> {
+    let (snapshot, draft) = service(&state)?.edit_workflow(command)?;
+    Ok(RecordingReview::new(snapshot, draft))
 }
 
 #[tauri::command]
@@ -149,10 +172,7 @@ mod tests {
     fn review_wire_keeps_attempt_error_outside_the_draft() -> serde_json::Result<()> {
         let mut snapshot = showhow_core::SessionCoordinator::default().snapshot();
         snapshot.error = Some(AppError::INDICATOR);
-        let wire = to_value(RecordingReview {
-            snapshot,
-            draft: None,
-        })?;
+        let wire = to_value(RecordingReview::new(snapshot, None))?;
         assert_eq!(wire["snapshot"]["error"]["code"], "indicator_failed");
         assert!(wire["draft"].is_null());
         Ok(())
@@ -164,13 +184,36 @@ mod tests {
             image_id: "opaque".into(),
             width: 640,
             height: 360,
+            asset: showhow_core::AssetMetadata {
+                width: 800,
+                height: 450,
+                source_width: 800,
+                source_height: 450,
+                dpi: 96,
+                coordinate_space: showhow_core::ImageCoordinateSpace::TargetWindowPixels,
+            },
         };
         assert_eq!(
             to_value(state)?,
             json!({
                 "status": "captured", "imageId": "opaque", "width": 640, "height": 360,
+                "asset": { "width": 800, "height": 450, "sourceWidth": 800, "sourceHeight": 450,
+                    "dpi": 96, "coordinateSpace": "targetWindowPixels" },
             })
         );
+        Ok(())
+    }
+
+    #[test]
+    fn manual_edit_wire_rejects_an_executable_payload() -> serde_json::Result<()> {
+        let request = json!({
+            "sessionId": 1, "contentRevision": 2,
+            "edit": { "type": "addManual", "instruction": "Note" }
+        });
+        serde_json::from_value::<WorkflowCommand>(request.clone())?;
+        let mut invalid = request;
+        invalid["edit"]["action"] = json!({ "type": "shortcut", "key": "f8" });
+        assert!(serde_json::from_value::<WorkflowCommand>(invalid).is_err());
         Ok(())
     }
 

@@ -577,6 +577,7 @@ impl crate::ScreenshotCapture for Adapter {
         }
         Ok(crate::ScreenshotFrame {
             rgba: vec![0; 4],
+            dpi: 96,
             width: 1,
             height: 1,
         })
@@ -591,6 +592,7 @@ impl crate::ScreenshotEncoder for Encoder {
     ) -> Result<crate::EncodedPreview, crate::CaptureFailure> {
         Ok(crate::EncodedPreview {
             bytes: vec![1, 2, 3],
+            asset: test_asset(1, 1),
             width: 1,
             height: 1,
         })
@@ -804,6 +806,7 @@ fn encoded_preview_limits_reject_excess_bytes_without_affecting_actions() {
             key,
             Ok(crate::EncodedPreview {
                 bytes: vec![0; size],
+                asset: test_asset(1, 1),
                 width: 1,
                 height: 1,
             }),
@@ -1042,4 +1045,264 @@ fn in_flight_result_is_rejected_before_new_capture_starts() {
             Some(crate::CaptureState::Captured { .. })
         )
     });
+}
+
+fn test_asset(width: u32, height: u32) -> crate::ScreenshotAsset {
+    crate::ScreenshotAsset {
+        rgba: vec![0; width as usize * height as usize * 4],
+        metadata: crate::AssetMetadata {
+            width,
+            height,
+            source_width: width,
+            source_height: height,
+            dpi: 96,
+            coordinate_space: crate::ImageCoordinateSpace::TargetWindowPixels,
+        },
+    }
+}
+
+fn edit(service: &RecordingService, change: crate::workflow::WorkflowEdit) -> Result<(), AppError> {
+    let (snapshot, draft) = service.review();
+    service
+        .edit_workflow(crate::WorkflowCommand {
+            session_id: draft.unwrap().session_id,
+            content_revision: snapshot.content_revision,
+            edit: change,
+        })
+        .map(|_| ())
+}
+
+#[test]
+fn completed_recording_can_be_edited_without_changing_action_payloads_or_ids() {
+    use crate::workflow::{MoveDirection, StepSource, WorkflowEdit};
+    let (service, fake) = setup();
+    let recorded = completed_draft(&service, &fake);
+    let original = &recorded.workflow.as_ref().unwrap().steps[0];
+    edit(
+        &service,
+        WorkflowEdit::SetDetails {
+            title: "Guide".into(),
+            description: "Context".into(),
+        },
+    )
+    .unwrap();
+    edit(
+        &service,
+        WorkflowEdit::SetInstruction {
+            step_id: original.id,
+            instruction: "Describe the action".into(),
+        },
+    )
+    .unwrap();
+    edit(
+        &service,
+        WorkflowEdit::AddManual {
+            instruction: "Document only".into(),
+        },
+    )
+    .unwrap();
+    let draft = service.draft().unwrap();
+    let view = draft.workflow.unwrap();
+    let manual_id = view.steps[1].id;
+    edit(
+        &service,
+        WorkflowEdit::Move {
+            step_id: manual_id,
+            direction: MoveDirection::Up,
+        },
+    )
+    .unwrap();
+    let view = service.draft().unwrap().workflow.unwrap();
+    assert_eq!(view.title, "Guide");
+    assert_eq!(view.description, "Context");
+    assert!(matches!(view.steps[0].source, StepSource::Manual));
+    assert_eq!(view.steps[0].id, manual_id);
+    assert_eq!(view.steps[1].id, original.id);
+    assert_eq!(view.steps[1].instruction, "Describe the action");
+    assert!(
+        matches!(view.steps[1].source, StepSource::Recorded { sequence: 1, action } if action == recorded.actions[0].action)
+    );
+    edit(&service, WorkflowEdit::Delete { step_id: manual_id }).unwrap();
+    edit(
+        &service,
+        WorkflowEdit::AddManual {
+            instruction: "Another note".into(),
+        },
+    )
+    .unwrap();
+    let view = service.draft().unwrap().workflow.unwrap();
+    assert_eq!(view.steps[0].id, original.id);
+    assert_ne!(view.steps[1].id, manual_id);
+}
+
+#[test]
+fn active_recording_and_stale_editor_revisions_are_rejected() {
+    use crate::workflow::WorkflowEdit;
+    let (service, _) = setup();
+    let active = start(&service);
+    let make = |revision| crate::WorkflowCommand {
+        session_id: active.session_id.unwrap(),
+        content_revision: revision,
+        edit: WorkflowEdit::AddManual {
+            instruction: "Notes".into(),
+        },
+    };
+    assert!(matches!(
+        service.edit_workflow(make(active.content_revision)),
+        Err(AppError::BUSY)
+    ));
+    service
+        .control(command(active), RecordingControl::Pause)
+        .unwrap();
+    assert!(matches!(
+        service.edit_workflow(make(active.content_revision)),
+        Err(AppError::BUSY)
+    ));
+    service
+        .control(command(service.snapshot()), RecordingControl::Stop)
+        .unwrap();
+    await_worker(&service);
+    let before = service.snapshot();
+    service
+        .edit_workflow(make(before.content_revision))
+        .unwrap();
+    assert!(matches!(
+        service.edit_workflow(make(before.content_revision)),
+        Err(AppError::STALE)
+    ));
+    assert_eq!(
+        service.start(target(), before.revision, true),
+        Err(AppError::STALE)
+    );
+    assert_eq!(
+        service.start(target(), service.snapshot().revision, false),
+        Err(AppError::REPLACE_REQUIRED)
+    );
+}
+
+#[test]
+fn deleting_steps_or_screenshots_revokes_preview_access() {
+    use crate::workflow::WorkflowEdit;
+    let fake = Arc::new(Fake::default());
+    let service = capture_service(&fake, true);
+    for count in 1..=2 {
+        one_sample(&fake, true);
+        wait(|| {
+            service
+                .draft()
+                .unwrap()
+                .actions
+                .get(count - 1)
+                .is_some_and(|a| matches!(a.capture, Some(crate::CaptureState::Captured { .. })))
+        });
+    }
+    service
+        .control(command(service.snapshot()), RecordingControl::Stop)
+        .unwrap();
+    await_worker(&service);
+
+    let draft = service.draft().unwrap();
+    let view = draft.workflow.unwrap();
+    for (index, step) in view.steps.iter().enumerate() {
+        let Some(crate::CaptureState::Captured { image_id, .. }) = &step.capture else {
+            panic!("expected screenshot")
+        };
+        assert!(service.preview(draft.session_id, image_id).is_ok());
+        let change = if index == 0 {
+            WorkflowEdit::RemoveScreenshot { step_id: step.id }
+        } else {
+            WorkflowEdit::Delete { step_id: step.id }
+        };
+        edit(&service, change).unwrap();
+        assert_eq!(
+            service.preview(draft.session_id, image_id),
+            Err(AppError::PREVIEW_UNAVAILABLE)
+        );
+    }
+    let revised = service.draft().unwrap();
+    let steps = revised.workflow.unwrap().steps;
+    assert_eq!(steps.len(), 1);
+    assert_eq!(steps[0].capture, Some(crate::CaptureState::Removed));
+    assert!(
+        revised
+            .actions
+            .iter()
+            .all(|action| action.capture == Some(crate::CaptureState::Removed))
+    );
+}
+
+#[test]
+fn combined_asset_budget_rejects_a_fifth_full_asset_and_preserves_its_action() {
+    let mut coordinator = SessionCoordinator::default();
+    let id = coordinator.reserve(0, false).unwrap();
+    coordinator.activate(id);
+    for _ in 0..5 {
+        coordinator
+            .record(id, Instant::now(), sample(true))
+            .unwrap();
+        let key = coordinator.authorize_capture(id);
+        coordinator.complete_capture(
+            key,
+            Ok(crate::EncodedPreview {
+                width: 1,
+                height: 1,
+                bytes: vec![1; 3],
+                asset: test_asset(crate::MAX_ASSET_WIDTH, crate::MAX_ASSET_HEIGHT),
+            }),
+        );
+    }
+    let draft = coordinator.draft().unwrap();
+    assert_eq!(draft.actions.len(), 5);
+    assert!(
+        draft.actions[..4]
+            .iter()
+            .all(|action| matches!(action.capture, Some(crate::CaptureState::Captured { .. })))
+    );
+    assert_eq!(
+        draft.actions[4].capture,
+        Some(crate::CaptureState::Skipped {
+            reason: crate::CaptureFailure::Limit
+        })
+    );
+}
+
+#[test]
+fn invalid_editor_commands_do_not_mutate_the_workflow_or_revision() {
+    use crate::workflow::{MoveDirection, WorkflowEdit};
+    let (service, fake) = setup();
+    let draft = completed_draft(&service, &fake);
+    let step = draft.workflow.unwrap().steps.remove(0);
+    let before = service.snapshot();
+    assert_eq!(
+        edit(
+            &service,
+            WorkflowEdit::Move {
+                step_id: step.id,
+                direction: MoveDirection::Up
+            }
+        ),
+        Err(AppError::INVALID_EDIT)
+    );
+    assert_eq!(
+        edit(
+            &service,
+            WorkflowEdit::SetDetails {
+                title: "Changed".into(),
+                description: "a".repeat(2001)
+            }
+        ),
+        Err(AppError::INVALID_EDIT)
+    );
+    assert_eq!(
+        edit(
+            &service,
+            WorkflowEdit::RemoveScreenshot { step_id: step.id }
+        ),
+        Err(AppError::INVALID_EDIT)
+    );
+    assert_eq!(service.snapshot(), before);
+    assert_eq!(
+        service.draft().unwrap().workflow.unwrap().title,
+        "Untitled workflow"
+    );
 }

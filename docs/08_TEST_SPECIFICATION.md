@@ -35,6 +35,10 @@ Automated tests cover authorized accepted-action scheduling, disabled and reject
 
 Seven gated tests cover target-loss cancellation, pause and resume, stop, supersession, expiry, shutdown before teardown and stale in-flight completion. They simulate native preparation and count mock native starts. Corrected-source review passed. User Windows 11 acceptance passed all seven checks on 2026-12-06, with exit code 0 after shutdown. The automated baseline remains 42 workspace tests and 27 isolated core tests. [CAP-001-FIX implementation report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md)
 
+## EDT-001 verification
+
+Automated cases cover completed recording conversion, title and instruction edits, stable identities across moves and deletions, manual-step action separation, active-state and stale-revision rejection, invalid edit atomicity, thumbnail revocation, image size and combined memory limits. Windows desktop acceptance is pending. See the [EDT-001 implementation report](reports/EDT-001_IMPLEMENTATION_REPORT.md).
+
 ## Deferred product acceptance
 
 Use harmless local windows and explicitly authorized sessions. Test repeated native listener setup and cleanup, mouse target and focus changes, cancellation and independent emergency stop, multiple monitors and DPI, complete selected-region redaction, offline install, integrated PDF and package interchange, invalid and oversized archives, unknown action rejection and absence of arbitrary typed text in persistent data. Track the Day 1 foreground race and unexplained additional click through replay hardening.

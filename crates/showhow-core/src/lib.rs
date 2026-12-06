@@ -6,9 +6,11 @@ mod domain;
 mod error;
 mod ports;
 mod recording;
+mod workflow;
 
 pub use capture::{
-    CaptureAuthorization, CaptureFailure, CaptureState, EncodedPreview, MAX_FRAME_SIDE,
+    AssetMetadata, CaptureAuthorization, CaptureFailure, CaptureState, EncodedPreview,
+    ImageCoordinateSpace, MAX_ASSET_HEIGHT, MAX_ASSET_WIDTH, MAX_FRAME_SIDE, ScreenshotAsset,
     ScreenshotCapture, ScreenshotEncoder, ScreenshotFrame,
 };
 pub use coordinator::SessionCoordinator;
@@ -16,6 +18,7 @@ pub use domain::*;
 pub use error::AppError;
 pub use ports::*;
 pub use recording::RecordingService;
+pub use workflow::{WorkflowCommand, WorkflowDraft};
 
 use serde::Serialize;
 

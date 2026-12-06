@@ -1,20 +1,26 @@
 use crate::capture::{
-    CaptureFailure, CaptureKey, CaptureState, EncodedPreview, MAX_IMAGE_BYTES, MAX_PREVIEW_BYTES,
-    MAX_PREVIEWS,
+    CaptureFailure, CaptureKey, CaptureState, EncodedPreview, MAX_DRAFT_IMAGE_BYTES,
+    MAX_IMAGE_BYTES, MAX_PREVIEW_BYTES, MAX_PREVIEWS, ScreenshotAsset,
 };
 use crate::{
     AppError, InputSample, RecordedAction, RecordingDraft, RecordingOutcome, SessionCommand,
     SessionId, SessionSnapshot, SessionState,
 };
-use std::{sync::Arc, time::Instant};
+use std::{collections::BTreeMap, sync::Arc, time::Instant};
 
 pub const MAX_ACTIONS: usize = 1000;
+
+struct RetainedImage {
+    preview: Arc<[u8]>,
+    asset: ScreenshotAsset,
+}
 
 pub struct SessionCoordinator {
     snapshot: SessionSnapshot,
     draft: Option<RecordingDraft>,
-    previews: Vec<Arc<[u8]>>,
+    images: BTreeMap<String, RetainedImage>,
     preview_bytes: usize,
+    total_image_bytes: usize,
 }
 
 impl Default for SessionCoordinator {
@@ -29,8 +35,9 @@ impl Default for SessionCoordinator {
                 error: None,
             },
             draft: None,
-            previews: Vec::new(),
+            images: BTreeMap::new(),
             preview_bytes: 0,
+            total_image_bytes: 0,
         }
     }
 }
@@ -42,6 +49,39 @@ impl SessionCoordinator {
 
     pub(crate) fn draft(&self) -> Option<RecordingDraft> {
         self.draft.clone()
+    }
+
+    pub(crate) fn edit_workflow(
+        &mut self,
+        command: crate::WorkflowCommand,
+    ) -> Result<(), AppError> {
+        if self.snapshot.state != SessionState::Idle {
+            return Err(AppError::BUSY);
+        }
+        if self.snapshot.content_revision != command.content_revision
+            || self.draft.as_ref().map(|draft| draft.session_id) != Some(command.session_id)
+        {
+            return Err(AppError::STALE);
+        }
+        let draft = self.draft.as_mut().ok_or(AppError::WORKFLOW_UNAVAILABLE)?;
+        let workflow = draft
+            .workflow
+            .as_mut()
+            .ok_or(AppError::WORKFLOW_UNAVAILABLE)?;
+        if let Some(image_id) = workflow.apply(command.edit)? {
+            for action in &mut draft.actions {
+                if matches!(&action.capture, Some(CaptureState::Captured { image_id: id, .. }) if id == &image_id)
+                {
+                    action.capture = Some(CaptureState::Removed);
+                    break;
+                }
+            }
+            self.remove_image(&image_id);
+        }
+        self.snapshot.content_revision += 1;
+        // Invalidate any draft replacement approval based on the pre-edit Idle revision.
+        self.snapshot.revision += 1;
+        Ok(())
     }
 
     pub(crate) fn reserve(
@@ -58,7 +98,7 @@ impl SessionCoordinator {
         if self
             .draft
             .as_ref()
-            .is_some_and(|draft| !draft.actions.is_empty())
+            .is_some_and(RecordingDraft::requires_replacement)
             && !replace_draft
         {
             return Err(AppError::REPLACE_REQUIRED);
@@ -72,13 +112,15 @@ impl SessionCoordinator {
     }
 
     pub(crate) fn activate(&mut self, id: SessionId) {
-        self.previews.clear();
+        self.images.clear();
         self.preview_bytes = 0;
+        self.total_image_bytes = 0;
         self.snapshot.content_revision += 1;
         self.draft = Some(RecordingDraft {
             session_id: id,
             actions: Vec::new(),
             outcome: None,
+            workflow: None,
         });
         self.transition(SessionState::Recording);
     }
@@ -192,15 +234,28 @@ impl SessionCoordinator {
             Ok(preview)
                 if !preview.bytes.is_empty()
                     && preview.bytes.len() <= MAX_IMAGE_BYTES
-                    && self.previews.len() < MAX_PREVIEWS
-                    && self.preview_bytes + preview.bytes.len() <= MAX_PREVIEW_BYTES =>
+                    && preview.asset.valid()
+                    && self.images.len() < MAX_PREVIEWS
+                    && self.preview_bytes + preview.bytes.len() <= MAX_PREVIEW_BYTES
+                    && self.total_image_bytes + preview.bytes.len() + preview.asset.rgba.len()
+                        <= MAX_DRAFT_IMAGE_BYTES =>
             {
+                let image_id = format!("{}-{}", key.session.0, key.sequence);
                 self.preview_bytes += preview.bytes.len();
-                self.previews.push(preview.bytes.into());
+                self.total_image_bytes += preview.bytes.len() + preview.asset.rgba.len();
+                let asset = preview.asset.metadata;
+                self.images.insert(
+                    image_id.clone(),
+                    RetainedImage {
+                        preview: preview.bytes.into(),
+                        asset: preview.asset,
+                    },
+                );
                 CaptureState::Captured {
-                    image_id: format!("{}-{}", key.session.0, self.previews.len()),
+                    image_id,
                     width: preview.width,
                     height: preview.height,
+                    asset,
                 }
             }
             Ok(_) => CaptureState::Skipped {
@@ -215,20 +270,17 @@ impl SessionCoordinator {
     }
 
     pub(crate) fn preview(&self, session: SessionId, image_id: &str) -> Option<Arc<[u8]>> {
-        let draft = self
-            .draft
+        self.draft
             .as_ref()
             .filter(|draft| draft.session_id == session)?;
-        if !draft.actions.iter().any(|action| {
-            matches!(&action.capture,
-            Some(CaptureState::Captured { image_id: id, .. }) if id == image_id)
-        }) {
-            return None;
+        self.images.get(image_id).map(|image| image.preview.clone())
+    }
+
+    fn remove_image(&mut self, image_id: &str) {
+        if let Some(image) = self.images.remove(image_id) {
+            self.preview_bytes -= image.preview.len();
+            self.total_image_bytes -= image.preview.len() + image.asset.rgba.len();
         }
-        let (_, index) = image_id.split_once('-')?;
-        self.previews
-            .get(index.parse::<usize>().ok()?.checked_sub(1)?)
-            .cloned()
     }
 
     pub(crate) fn fail(&mut self, error: AppError) {
@@ -249,7 +301,11 @@ impl SessionCoordinator {
         if let Some(draft) = &mut self.draft
             && Some(draft.session_id) == self.snapshot.session_id
         {
-            draft.outcome.get_or_insert(RecordingOutcome::Complete);
+            let outcome = draft.outcome.get_or_insert(RecordingOutcome::Complete);
+            if *outcome == RecordingOutcome::Complete {
+                draft.workflow = Some(crate::WorkflowDraft::from_recording(&draft.actions));
+                self.snapshot.content_revision += 1;
+            }
         }
         self.transition(SessionState::Idle);
         self.snapshot.session_id = None;

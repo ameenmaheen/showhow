@@ -56,4 +56,9 @@ classDiagram
     RecordingDraft --> RecordingOutcome : optional outcome
     RecordedAction --> Action : field
     RecordedAction --> CaptureState : optional metadata
+    RecordingDraft --> WorkflowDraft : clean completion
+    WorkflowDraft --> WorkflowStep : ordered stable IDs
+    WorkflowStep --> StepSource : Recorded or Manual
+    WorkflowStep --> CaptureState : optional metadata
+    CaptureState --> AssetMetadata : captured dimensions and coordinate space
     Action --> TargetPoint : click and scroll

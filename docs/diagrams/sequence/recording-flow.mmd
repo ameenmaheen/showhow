@@ -37,3 +37,9 @@ sequenceDiagram
     Core->>Core: Observed faults take priority over clean stop
     Core->>Native: Unhook, remove indicator and release desktop ownership
     Core-->>UI: Idle snapshot and reviewable outcome
+    opt Clean completion
+        Core->>Core: Derive workflow with stable IDs and immutable action sources
+        UI->>IPC: Edit by session, content revision and step ID
+        IPC->>Core: Validate Idle and apply one edit
+        Core-->>UI: Updated atomic review snapshot
+    end

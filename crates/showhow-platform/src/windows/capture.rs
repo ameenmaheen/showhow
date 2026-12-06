@@ -243,6 +243,7 @@ impl ScreenshotCapture for WindowCapture {
             width,
             height,
             rgba: image.into_raw(),
+            dpi: self.expected.dpi,
         })
     }
 }

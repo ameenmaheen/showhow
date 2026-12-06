@@ -15,6 +15,7 @@ const reasons = {
 
 export function captureLabel(capture: CaptureState) {
   if (capture.status === 'pending') return 'Screenshot pending';
+  if (capture.status === 'removed') return 'Screenshot removed';
   if (capture.status === 'captured') return 'Screenshot captured';
   return `Screenshot ${capture.status}. ${reasons[capture.reason]}`;
 }

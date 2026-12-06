@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import type { RecordingDraft, RecordingTarget, SessionCommand } from '../types/recording';
+import type { RecordingDraft, RecordingTarget, SessionCommand, WorkflowCommand } from '../types/recording';
 import type { AppInfo, PlatformCapabilities, SessionSnapshot } from '../types/foundation';
 
 export const getAppInfo = () => invoke<AppInfo>('get_app_info');
@@ -10,11 +10,13 @@ export const getSessionState = () => invoke<SessionSnapshot>('get_session_state'
 
 export const discoverRecordingTargets = () => invoke<RecordingTarget[]>('discover_recording_targets');
 export const getRecordingDraft = () =>
-  invoke<{ snapshot: SessionSnapshot; draft: RecordingDraft | null }>('get_recording_draft');
+  invoke<{ snapshot: SessionSnapshot; draft: RecordingDraft | null; requiresReplacement: boolean }>('get_recording_draft');
 export const startRecording = (targetId: string, revision: number, replaceDraft: boolean, screenshots: boolean) =>
   invoke<SessionSnapshot>('start_recording', { targetId, revision, replaceDraft, screenshots });
 export const getScreenshotPreview = (sessionId: number, imageId: string) =>
   invoke<ArrayBuffer>('get_screenshot_preview', { sessionId, imageId });
+export const editWorkflow = (command: WorkflowCommand) =>
+  invoke<{ snapshot: SessionSnapshot; draft: RecordingDraft | null; requiresReplacement: boolean }>('edit_workflow', { command });
 export const pauseRecording = (command: SessionCommand) =>
   invoke<SessionSnapshot>('pause_recording', { command });
 export const resumeRecording = (command: SessionCommand) =>

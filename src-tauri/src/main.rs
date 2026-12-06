@@ -4,8 +4,8 @@ mod foundation;
 mod recording;
 
 use recording::{
-    DesktopEvents, discover_recording_targets, get_recording_draft, get_screenshot_preview,
-    pause_recording, resume_recording, start_recording, stop_recording,
+    DesktopEvents, discover_recording_targets, edit_workflow, get_recording_draft,
+    get_screenshot_preview, pause_recording, resume_recording, start_recording, stop_recording,
 };
 use std::sync::Arc;
 use tauri::Manager;
@@ -79,6 +79,7 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
             resume_recording,
             stop_recording,
             get_recording_draft,
+            edit_workflow,
             get_screenshot_preview
         ])
         .build(tauri::generate_context!())?;

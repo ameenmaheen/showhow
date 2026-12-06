@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { CapturePreview, captureLabel } from './CapturePreview';
+import { WorkflowEditor } from './WorkflowEditor';
 import type { useRecording } from './useRecording';
 
 export function Recording({ workspace }: { workspace: ReturnType<typeof useRecording> }) {
   const { session, draft, targets, selected, select, busy, error, connectionError,
     refresh, start, control, draftReady, confirmation, cancelReplacement, confirmReplacement,
-    screenshots, changeScreenshots } = workspace;
+    screenshots, changeScreenshots, edit } = workspace;
   const [openImage, setOpenImage] = useState<{ session: number; id: string }>();
   const phase = connectionError ? undefined : session?.state;
   return (
@@ -33,10 +34,10 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
             Capture screenshots after recorded actions
           </label>
         </p>
-        <p id="capture-privacy">Screenshots may contain sensitive information. Review them before sharing. Preview images stay in memory.</p>
+        <p id="capture-privacy">Screenshots may contain sensitive information. Review them before sharing. Images stay in memory.</p>
         {confirmation && (
           <div role="group" aria-label="Draft replacement confirmation">
-            <p>Replace the current draft when the new recording starts?</p>
+            <p>Replace the current draft, including its edits and screenshots, when the new recording starts?</p>
             <div className="recording-controls">
               <button type="button" onClick={confirmReplacement}>Replace draft and start</button>
               <button type="button" onClick={cancelReplacement}>Keep draft</button>
@@ -58,7 +59,10 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
         {session?.error && <p role="alert">{session.error.message}</p>}
         {connectionError && <p role="alert">Connection interrupted. Retrying. Use F9 to stop an active session.</p>}
       </section>
-      <section className="panel" aria-labelledby="recording-draft-heading">
+      {draft?.workflow ? (
+        <WorkflowEditor key={draft.sessionId} sessionId={draft.sessionId} workflow={draft.workflow}
+          disabled={busy || phase !== 'idle' || !draftReady || confirmation} edit={edit} />
+      ) : <section className="panel" aria-labelledby="recording-draft-heading">
         <h2 id="recording-draft-heading">Action review</h2>
         {draft?.outcome?.status === 'complete' && <p>Complete draft · {draft.actions.length} actions</p>}
         {draft?.outcome?.status === 'incomplete' && <p role="alert">Incomplete draft. {draft.outcome.error.message}</p>}
@@ -80,7 +84,7 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
             ))}
           </ol>
         )}
-      </section>
+      </section>}
     </main>
   );
 }

@@ -1,0 +1,188 @@
+use crate::{Action, AppError, CaptureState, RecordedAction, SessionId, coordinator::MAX_ACTIONS};
+use serde::{Deserialize, Serialize};
+
+const DEFAULT_TITLE: &str = "Untitled workflow";
+const MAX_TITLE: usize = 160;
+const MAX_TEXT: usize = 2_000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(transparent)]
+pub struct StepId(u64);
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum StepSource {
+    Recorded { sequence: usize, action: Action },
+    Manual,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkflowStep {
+    pub id: StepId,
+    pub instruction: String,
+    pub source: StepSource,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub capture: Option<CaptureState>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkflowDraft {
+    pub title: String,
+    pub description: String,
+    pub steps: Vec<WorkflowStep>,
+    #[serde(skip)]
+    next_step_id: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkflowCommand {
+    pub session_id: SessionId,
+    pub content_revision: u64,
+    pub edit: WorkflowEdit,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MoveDirection {
+    Up,
+    Down,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum WorkflowEdit {
+    SetDetails {
+        title: String,
+        description: String,
+    },
+    SetInstruction {
+        step_id: StepId,
+        instruction: String,
+    },
+    AddManual {
+        instruction: String,
+    },
+    Move {
+        step_id: StepId,
+        direction: MoveDirection,
+    },
+    Delete {
+        step_id: StepId,
+    },
+    RemoveScreenshot {
+        step_id: StepId,
+    },
+}
+
+impl WorkflowDraft {
+    pub(crate) fn from_recording(actions: &[RecordedAction]) -> Self {
+        Self {
+            title: DEFAULT_TITLE.into(),
+            description: String::new(),
+            steps: actions
+                .iter()
+                .map(|action| WorkflowStep {
+                    id: StepId(action.sequence as u64),
+                    instruction: action.instruction.clone(),
+                    source: StepSource::Recorded {
+                        sequence: action.sequence,
+                        action: action.action,
+                    },
+                    capture: action.capture.clone(),
+                })
+                .collect(),
+            next_step_id: actions.len() as u64 + 1,
+        }
+    }
+
+    pub(crate) fn has_content(&self) -> bool {
+        !self.steps.is_empty() || self.title != DEFAULT_TITLE || !self.description.is_empty()
+    }
+
+    pub(crate) fn apply(&mut self, edit: WorkflowEdit) -> Result<Option<String>, AppError> {
+        match edit {
+            WorkflowEdit::SetDetails { title, description } => {
+                let title = checked_text(title, MAX_TITLE, false)?;
+                let description = checked_text(description, MAX_TEXT, true)?;
+                self.title = title;
+                self.description = description;
+            }
+            WorkflowEdit::SetInstruction {
+                step_id,
+                instruction,
+            } => {
+                let index = self.index(step_id)?;
+                self.steps[index].instruction = checked_text(instruction, MAX_TEXT, false)?;
+            }
+            WorkflowEdit::AddManual { instruction } => {
+                if self.steps.len() == MAX_ACTIONS {
+                    return Err(AppError::STEP_LIMIT);
+                }
+                let instruction = checked_text(instruction, MAX_TEXT, false)?;
+                self.steps.push(WorkflowStep {
+                    id: StepId(self.next_step_id),
+                    instruction,
+                    source: StepSource::Manual,
+                    capture: None,
+                });
+                self.next_step_id += 1;
+            }
+            WorkflowEdit::Move { step_id, direction } => {
+                let index = self.index(step_id)?;
+                let other = match direction {
+                    MoveDirection::Up => index.checked_sub(1),
+                    MoveDirection::Down => (index + 1 < self.steps.len()).then_some(index + 1),
+                }
+                .ok_or(AppError::INVALID_EDIT)?;
+                self.steps.swap(index, other);
+            }
+            WorkflowEdit::Delete { step_id } => {
+                let index = self.index(step_id)?;
+                return Ok(image_id(self.steps.remove(index).capture));
+            }
+            WorkflowEdit::RemoveScreenshot { step_id } => {
+                let index = self.index(step_id)?;
+                let capture = &mut self.steps[index].capture;
+                if !matches!(capture, Some(CaptureState::Captured { .. })) {
+                    return Err(AppError::INVALID_EDIT);
+                }
+                return Ok(image_id(capture.replace(CaptureState::Removed)));
+            }
+        }
+        Ok(None)
+    }
+
+    fn index(&self, step_id: StepId) -> Result<usize, AppError> {
+        self.steps
+            .iter()
+            .position(|step| step.id == step_id)
+            .ok_or(AppError::INVALID_EDIT)
+    }
+}
+
+fn image_id(capture: Option<CaptureState>) -> Option<String> {
+    if let Some(CaptureState::Captured { image_id, .. }) = capture {
+        Some(image_id)
+    } else {
+        None
+    }
+}
+
+fn checked_text(value: String, max: usize, allow_empty: bool) -> Result<String, AppError> {
+    let trimmed = value.trim();
+    if value.len() > 4 * max
+        || trimmed.chars().count() > max
+        || (!allow_empty && trimmed.is_empty())
+    {
+        return Err(AppError::INVALID_EDIT);
+    }
+    Ok(trimmed.to_owned())
+}

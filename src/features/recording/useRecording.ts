@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  discoverRecordingTargets, getRecordingDraft, getSessionState, onRecordingChange,
+  discoverRecordingTargets, editWorkflow, getRecordingDraft, getSessionState, onRecordingChange,
   pauseRecording, resumeRecording, startRecording, stopRecording,
 } from '../../lib/ipc';
 import type { SessionSnapshot } from '../../types/foundation';
-import type { RecordingDraft, RecordingTarget } from '../../types/recording';
+import type { RecordingDraft, RecordingTarget, WorkflowEdit } from '../../types/recording';
 
 const controls = { pause: pauseRecording, resume: resumeRecording, stop: stopRecording };
 
@@ -15,7 +15,7 @@ function errorMessage(error: unknown) {
 
 export function useRecording() {
   const [session, setSession] = useState<SessionSnapshot>();
-  const [review, setReview] = useState<{ revision: number; draft: RecordingDraft | null }>();
+  const [review, setReview] = useState<{ revision: number; contentRevision: number; draft: RecordingDraft | null; requiresReplacement: boolean }>();
   const [approval, setApproval] = useState<{ revision: number; target: string }>();
   const [targets, setTargets] = useState<RecordingTarget[]>([]);
   const [selected, select] = useState('');
@@ -55,7 +55,7 @@ export function useRecording() {
         if (key !== draftKey) {
           const found = await getRecordingDraft();
           if (!disposed && accept(found.snapshot)) {
-            setReview({ revision: found.snapshot.revision, draft: found.draft });
+            setReview({ revision: found.snapshot.revision, contentRevision: found.snapshot.contentRevision ?? 0, draft: found.draft, requiresReplacement: found.requiresReplacement });
             draftKey = `${found.snapshot.revision}:${found.snapshot.actionCount ?? 0}:${found.snapshot.contentRevision ?? 0}`;
           }
         }
@@ -82,14 +82,16 @@ export function useRecording() {
   }, []);
 
   async function request(operation: () => Promise<void>) {
-    if (requesting.current) return;
+    if (requesting.current) return false;
     requesting.current = true;
     setBusy(true);
     setError('');
     try {
       await operation();
+      return true;
     } catch (failure) {
       setError(errorMessage(failure));
+      return false;
     } finally {
       requesting.current = false;
       setBusy(false);
@@ -104,14 +106,15 @@ export function useRecording() {
     });
   }
 
-  const draftReady = !connectionError && session?.revision === review?.revision;
+  const draftReady = !connectionError && !!session && !!review && session.revision === review.revision &&
+    (session.contentRevision ?? 0) === review.contentRevision;
   const confirmation = Boolean(approval && draftReady && session?.state === 'idle' &&
     approval.revision === session.revision && approval.target === selected);
 
   function start() {
     const current = latest.current;
     if (!current || !selected || !review || review.revision !== current.revision || connectionError) return;
-    if (review.draft?.actions.length) {
+    if (review.requiresReplacement) {
       setApproval({ revision: current.revision, target: selected });
       return;
     }
@@ -144,11 +147,22 @@ export function useRecording() {
     });
   }
 
+  function edit(change: WorkflowEdit) {
+    if (!draftReady || session?.state !== 'idle' || !review?.draft?.workflow) return Promise.resolve(false);
+    const command = { sessionId: review.draft.sessionId, contentRevision: review.contentRevision, edit: change };
+    return request(async () => {
+      const updated = await editWorkflow(command);
+      if (accept(updated.snapshot)) {
+        setReview({ revision: updated.snapshot.revision, contentRevision: updated.snapshot.contentRevision ?? 0, draft: updated.draft, requiresReplacement: updated.requiresReplacement });
+      }
+    });
+  }
+
   const activeReview = session?.state === 'recording' || session?.state === 'paused';
   const draft = review?.draft ?? null;
   return {
     session, draft: activeReview && draft?.sessionId !== session.sessionId ? null : draft, draftReady,
-    targets, selected, select: choose, busy, error, connectionError, refresh, start, control,
+    targets, selected, select: choose, busy, error, connectionError, refresh, start, control, edit,
     confirmation, cancelReplacement: () => setApproval(undefined), confirmReplacement,
     screenshots, changeScreenshots: (enabled: boolean) => { setApproval(undefined); setScreenshots(enabled); },
   };

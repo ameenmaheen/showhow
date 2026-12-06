@@ -15,6 +15,7 @@
     "allow-resume-recording",
     "allow-stop-recording",
     "allow-get-recording-draft",
+    "allow-edit-workflow",
     "allow-get-screenshot-preview",
     "core:event:allow-listen",
     "core:event:allow-unlisten"

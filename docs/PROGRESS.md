@@ -1,5 +1,11 @@
 # Production progress
 
+## EDT-001 workflow editor
+
+- Accepted on 2026-12-06. Independent source review passed. User Windows 11 acceptance passed T01–T06, including a 902 × 532 retained asset. Prior automated evidence was 49 workspace and 32 isolated core tests.
+- Completed recordings become editable in-memory workflows. Rust checks draft revision and Idle state and keeps manual steps documentation-only. CAP-R02 now retains bounded higher-quality assets separately from thumbnails.
+- See the [EDT-001 implementation report](reports/EDT-001_IMPLEMENTATION_REPORT.md) for results and the Windows checklist.
+
 ## CAP-001 acceptance, 2026-12-06
 
 - ChatGPT corrected-source review passed. The user confirmed Windows 11 desktop acceptance PASS (7/7): capture and association, pause/resume/cancellation, off-target isolation, rapid-action supersession, indicator overlap and target closure, disabled capture, and cleanup with exit code 0.

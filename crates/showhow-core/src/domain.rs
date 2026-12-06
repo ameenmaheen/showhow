@@ -167,4 +167,16 @@ pub struct RecordingDraft {
     pub session_id: SessionId,
     pub actions: Vec<RecordedAction>,
     pub outcome: Option<RecordingOutcome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<crate::WorkflowDraft>,
+}
+
+impl RecordingDraft {
+    pub fn requires_replacement(&self) -> bool {
+        !self.actions.is_empty()
+            || self
+                .workflow
+                .as_ref()
+                .is_some_and(crate::WorkflowDraft::has_content)
+    }
 }

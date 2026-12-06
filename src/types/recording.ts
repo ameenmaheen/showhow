@@ -26,7 +26,8 @@ type CaptureReason = 'targetChanged' | 'unavailable' | 'encoding' | 'limit' | 'q
 
 export type CaptureState =
   | { status: 'pending' }
-  | { status: 'captured'; imageId: string; width: number; height: number }
+  | { status: 'removed' }
+  | { status: 'captured'; imageId: string; width: number; height: number; asset: ScreenshotAssetMetadata }
   | { status: 'skipped' | 'failed'; reason: CaptureReason };
 
 interface RecordedAction {
@@ -46,5 +47,40 @@ export interface AppError {
 export interface RecordingDraft {
   sessionId: number;
   actions: RecordedAction[];
+  workflow?: WorkflowDraft;
   outcome: { status: 'complete' } | { status: 'incomplete'; error: AppError } | null;
+}
+
+interface ScreenshotAssetMetadata {
+  width: number;
+  height: number;
+  sourceWidth: number;
+  sourceHeight: number;
+  dpi: number;
+  coordinateSpace: 'targetWindowPixels';
+}
+
+export interface WorkflowDraft {
+  title: string;
+  description: string;
+  steps: {
+    id: number;
+    instruction: string;
+    source: { kind: 'recorded'; sequence: number; action: Action } | { kind: 'manual' };
+    capture?: CaptureState;
+  }[];
+}
+
+export type WorkflowEdit =
+  | { type: 'setDetails'; title: string; description: string }
+  | { type: 'setInstruction'; stepId: number; instruction: string }
+  | { type: 'addManual'; instruction: string }
+  | { type: 'move'; stepId: number; direction: 'up' | 'down' }
+  | { type: 'delete'; stepId: number }
+  | { type: 'removeScreenshot'; stepId: number };
+
+export interface WorkflowCommand {
+  sessionId: number;
+  contentRevision: number;
+  edit: WorkflowEdit;
 }

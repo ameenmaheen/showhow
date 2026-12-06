@@ -44,3 +44,9 @@ button:disabled { opacity: .55; cursor: default; }
 .action-list li { padding: .2rem 0; }
 
 .capture-preview { display: block; max-width: 100%; height: auto; margin-top: .5rem; }
+
+.workflow-steps > li { border-bottom: 1px solid #d4dfd9; padding: .8rem 0; }
+.workflow-form fieldset { border: 0; padding: 0; margin: .5rem 0; min-width: 0; }
+.workflow-form label { display: grid; gap: .2rem; margin-bottom: .55rem; }
+.workflow-form input, .workflow-form textarea { font: inherit; padding: .35rem; width: 100%; color: inherit; }
+.workflow-form button + button { margin-left: .5rem; }
