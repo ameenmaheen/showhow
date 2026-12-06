@@ -256,4 +256,6 @@ mod redacted_preview_tests {
 }
 
 mod pdf;
+mod workflow_store;
 pub use pdf::{render_pdf, save_pdf};
+pub use workflow_store::FileWorkflowRepository;

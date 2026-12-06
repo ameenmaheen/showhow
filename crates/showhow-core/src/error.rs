@@ -7,6 +7,35 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub const STORE_INVALID: Self = Self::new(
+        "store_invalid",
+        "The saved workflow is corrupt or exceeds a storage limit.",
+    );
+    pub const STORE_VERSION: Self = Self::new(
+        "store_version",
+        "This saved workflow format version is unsupported.",
+    );
+    pub const STORE_SHARING: Self = Self::new(
+        "store_sharing",
+        "Another program is holding the saved workflow open. Close it and retry.",
+    );
+    pub const STORE_IO: Self = Self::new(
+        "store_io",
+        "The workflow library could not be accessed or safely updated.",
+    );
+    pub const STORE_CONFLICT: Self = Self::new(
+        "store_conflict",
+        "The saved workflow changed in another window. Reopen it before updating.",
+    );
+    pub const STORE_BUSY: Self = Self::new(
+        "store_busy",
+        "Wait for the current save, open or export to finish.",
+    );
+    pub const STORE_DIRTY: Self = Self::new(
+        "store_dirty",
+        "Save or explicitly discard current work before continuing.",
+    );
+
     pub const EXPORT_BUSY: Self = Self::new(
         "export_busy",
         "Finish or cancel the current PDF export first.",

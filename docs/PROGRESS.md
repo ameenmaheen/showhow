@@ -4,6 +4,17 @@
 
 - Record independent source review and desktop results separately from automation. After closure, verify that accepted main and annotated milestone tags match origin GitHub refs. Record the synchronization result.
 
+## PST-001 workflow persistence — complete
+
+- Implemented the app-managed workflow library on `feature/workflow-persistence` from `milestone/pdf-001-pdf-export`. The library writes one current versioned record per workflow and restores it with fresh runtime identities. Independent review passed seven of eight persistence decisions and identified unsaved-work protection defects. PST-001-FIX uses authoritative dirty state for recording replacement, binds deferred discard to the acknowledged recording attempt, and clarifies the screenshot notice. Windows desktop Batch A passed. Batch B exposed recording and confirmation problems. PST-001-FIX2 adds a revision-bound modal, queues overlapping native close, preserves pending edits on failed save, and distinguishes startup from the final action count. The final independent source review passed. The user confirmed eight Windows 11 checks passed across FIX and FIX2. T07 accepts Continue/Cancel when closing a clean workflow. The milestone closes under `milestone/pst-001-workflow-persistence`. [Implementation report](reports/PST-001_IMPLEMENTATION_REPORT.md) · [First correction](reports/PST-001-FIX_IMPLEMENTATION_REPORT.md) · [Batch B correction](reports/PST-001-FIX2_IMPLEMENTATION_REPORT.md)
+
+## UX-001 backlog
+
+- Add a persistent toolbar with accessible major actions.
+- Standardize modal confirmations and error handling.
+- Remove the redundant clean-workflow exit confirmation.
+- Improve editor interaction and scrolling.
+
 ## PDF-001 offline workflow export — complete
 
 - The user confirmed all six original Windows 11 acceptance checks passed. Independent PDF inspection confirmed edited Unicode, pagination, redaction and screenshot removal. [PDF-001 implementation report](reports/PDF-001_IMPLEMENTATION_REPORT.md)

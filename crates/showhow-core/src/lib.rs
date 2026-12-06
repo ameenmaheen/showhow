@@ -5,6 +5,7 @@ mod coordinator;
 mod domain;
 mod error;
 mod export;
+mod persistence;
 mod ports;
 mod recording;
 mod redaction;
@@ -19,10 +20,11 @@ pub use coordinator::SessionCoordinator;
 pub use domain::*;
 pub use error::AppError;
 pub use export::{ExportControl, ExportRequest, ExportSnapshot, ExportStep};
+pub use persistence::*;
 pub use ports::*;
 pub use recording::{ExportLease, RecordingService};
 pub use redaction::RedactionCommand;
-pub use workflow::{WorkflowCommand, WorkflowDraft};
+pub use workflow::{WorkflowCommand, WorkflowDraft, WorkflowEdit};
 
 use serde::Serialize;
 

@@ -15,6 +15,7 @@ showhow-platform.workspace = true
 showhow-infra = { path = "../crates/showhow-infra" }
 
 [target.'cfg(windows)'.dependencies]
+uuid = { version = "=1.29.3", features = ["v4"] }
 windows-sys = { version = "=0.61.2", features = ["Win32_UI_Controls_Dialogs"] }
 
 [dev-dependencies]

@@ -1,6 +1,7 @@
+import type { LibraryEntry, PersistenceStatus } from '../types/persistence';
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
-import type { RecordingDraft, RecordingTarget, SessionCommand, WorkflowCommand, RedactionCommand } from '../types/recording';
+import type { SaveWorkflowText, RecordingDraft, RecordingTarget, SessionCommand, WorkflowCommand, RedactionCommand } from '../types/recording';
 import type { AppInfo, PlatformCapabilities, SessionSnapshot } from '../types/foundation';
 
 export type PdfProgress =
@@ -41,6 +42,19 @@ export const resumeRecording = (command: SessionCommand) =>
   invoke<SessionSnapshot>('resume_recording', { command });
 export const stopRecording = (command: SessionCommand) =>
   invoke<SessionSnapshot>('stop_recording', { command });
+
+export const getPersistenceStatus = () => invoke<PersistenceStatus>('get_persistence_status');
+export const listWorkflows = () => invoke<LibraryEntry[]>('list_workflows');
+export const saveWorkflow = (revision: number, contentRevision: number, edit?: SaveWorkflowText) =>
+  invoke<PersistenceStatus>('save_workflow', { request: { revision, contentRevision, edit } });
+export const loadWorkflow = (id: string, revision: number, discard: boolean) =>
+  invoke<PersistenceStatus>('load_workflow', { request: { id, revision, discard } });
+export const resolveWindowClose = (revision: number, decision: 'close' | 'discard' | 'cancel') =>
+  invoke<void>('resolve_window_close', { revision, decision });
+export const requestConfirmationAttention = (nativeClose: boolean) =>
+  invoke<void>('request_confirmation_attention', { nativeClose });
+export const onWindowCloseRequest = (request: () => void) =>
+  getCurrentWebview().listen('showhow:close-requested', request);
 
 export function onRecordingChange(sync: () => void) {
   return getCurrentWebview().listen('showhow:session-changed', sync);

@@ -75,7 +75,63 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
+struct PersistenceLease<'a>(&'a Mutex<SessionCoordinator>);
+
+impl Drop for PersistenceLease<'_> {
+    fn drop(&mut self) {
+        lock(self.0).end_persistence();
+    }
+}
+
 impl RecordingService {
+    pub fn persistence_status(&self) -> crate::PersistenceStatus {
+        lock(&self.shared.coordinator).persistence_status()
+    }
+
+    pub fn prepare_close(&self, revision: u64, discard: bool) -> Result<(), AppError> {
+        lock(&self.shared.coordinator).prepare_close(revision, discard)
+    }
+
+    pub fn release_close(&self) {
+        lock(&self.shared.coordinator).release_close();
+    }
+
+    pub fn save_workflow(
+        &self,
+        repository: &dyn crate::WorkflowRepository,
+        revision: u64,
+        content_revision: u64,
+        edit: Option<crate::WorkflowEdit>,
+    ) -> Result<crate::PersistenceStatus, AppError> {
+        let coordinator = &self.shared.coordinator;
+        lock(coordinator).begin_persistence(revision, false, false)?;
+        let lease = PersistenceLease(coordinator);
+        let staged = lock(coordinator).save_snapshot(content_revision, edit)?;
+        let saved = repository.save(staged.previous.as_ref(), staged.data)?;
+        lock(coordinator).publish_saved(saved, staged.workflow);
+        drop(lease);
+        Ok(self.persistence_status())
+    }
+
+    pub fn load_workflow(
+        &self,
+        repository: &dyn crate::WorkflowRepository,
+        id: &crate::WorkflowId,
+        revision: u64,
+        discard: bool,
+    ) -> Result<crate::PersistenceStatus, AppError> {
+        let coordinator = &self.shared.coordinator;
+        lock(coordinator).begin_persistence(revision, true, discard)?;
+        let lease = PersistenceLease(coordinator);
+        let (version, snapshot) = repository.load(id)?;
+        if &version.id != id {
+            return Err(AppError::STORE_INVALID);
+        }
+        lock(coordinator).restore_workflow(version, snapshot)?;
+        drop(lease);
+        Ok(self.persistence_status())
+    }
+
     pub fn new(
         coordinator: SessionCoordinator,
         catalog: Arc<dyn WindowCatalog>,

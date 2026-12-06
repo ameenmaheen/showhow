@@ -13,6 +13,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "redact_screenshot",
         "get_screenshot_preview",
         "export_pdf",
+        "get_persistence_status",
+        "list_workflows",
+        "load_workflow",
+        "save_workflow",
+        "resolve_window_close",
+        "request_confirmation_attention",
         "cancel_pdf_export",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))?;

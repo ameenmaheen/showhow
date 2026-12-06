@@ -55,3 +55,24 @@ Automated tests reopen encoded documents, verify A4 pagination, order and edited
 ## PDF-001-FIX verification
 
 The original PDF-001 desktop checks passed 6/6. Independent PDF inspection confirmed edited Unicode, pagination, redaction and screenshot removal. Corrected-build checks cover a first-click batch save, invalid batch retaining every typed field, retry, Home and Recording round-trip, explicit discard, the export gate and the exact long-word wrap fixture. See the [targeted procedure](reports/PDF-001-FIX_IMPLEMENTATION_REPORT.md). Independent source review passed. The user confirmed all four corrected-build Windows 11 desktop checks passed.
+
+## PST-001 verification
+
+Regression tests exercise lossless round-trip, stored and runtime identities, redaction and removal, validation limits, corrupt and unsupported records, competing writers, staging recovery, Windows sharing violations and junction rejection, failed load safety and persistence reservations. Windows desktop checks cover the local library, save of pending text, Open and recording replacement, Alt+F4, and sensitive-pixel warnings. The correction adds regressions for recording replacement after deleting the final step and a failed or cancelled startup followed by editing another workflow. Follow the [PST-001 implementation report](reports/PST-001_IMPLEMENTATION_REPORT.md) and [targeted correction checks](reports/PST-001-FIX_IMPLEMENTATION_REPORT.md). PST-001-FIX2 adds test coverage of confirmation decisions, stale approval, one queued native close, publication failure with pending edits, startup cancellation, first accepted action, and native browser dialog focus and backdrop behavior. [Batch B retest](reports/PST-001-FIX2_IMPLEMENTATION_REPORT.md)
+
+### PST-001 final acceptance
+
+Independent source review passed. The user confirmed the following Windows 11 desktop results.
+
+| Check | Accepted build | Result |
+| --- | --- | --- |
+| T01 Save, restart and reopen | FIX | PASS |
+| T02 Update saved workflow | FIX | PASS |
+| T03 New recording replacement | FIX2 | PASS |
+| T04 Save/Discard/Cancel | FIX2 | PASS |
+| T05 Failed startup preserves unsaved work | FIX2 | PASS |
+| T06A Redaction persistence | FIX2 | PASS |
+| T06B Conflicting-save protection | FIX2 | PASS |
+| T07 Corruption isolation and graceful shutdown | FIX2 | PASS |
+
+T07 accepts Continue/Cancel for clean-workflow close. Removing that confirmation is deferred to UX-001.

@@ -9,6 +9,8 @@ use crate::{
 };
 use std::{collections::BTreeMap, sync::Arc, time::Instant};
 
+mod persistence;
+
 pub const MAX_ACTIONS: usize = 1000;
 
 struct RetainedImage {
@@ -18,9 +20,14 @@ struct RetainedImage {
 
 pub struct SessionCoordinator {
     snapshot: SessionSnapshot,
+    runtime_base: u64,
     draft: Option<RecordingDraft>,
     images: BTreeMap<String, RetainedImage>,
     exporting: bool,
+    persisting: bool,
+    closing: bool,
+    stored: Option<(crate::StoredVersion, u64)>,
+    saved_pixels_changed: bool,
     preview_bytes: usize,
     total_image_bytes: usize,
 }
@@ -35,10 +42,16 @@ impl Default for SessionCoordinator {
                 action_count: 0,
                 content_revision: 0,
                 error: None,
+                startup_failed: false,
             },
             draft: None,
+            runtime_base: 0,
             images: BTreeMap::new(),
             exporting: false,
+            persisting: false,
+            closing: false,
+            stored: None,
+            saved_pixels_changed: false,
             preview_bytes: 0,
             total_image_bytes: 0,
         }
@@ -46,6 +59,17 @@ impl Default for SessionCoordinator {
 }
 
 impl SessionCoordinator {
+    pub fn with_runtime_seed(seed: u64) -> Self {
+        Self {
+            runtime_base: seed & ((1 << 52) - 1),
+            ..Self::default()
+        }
+    }
+
+    fn runtime_session(&self, revision: u64) -> SessionId {
+        SessionId(self.runtime_base + revision)
+    }
+
     pub fn snapshot(&self) -> SessionSnapshot {
         self.snapshot
     }
@@ -55,6 +79,9 @@ impl SessionCoordinator {
     }
 
     fn check_edit(&self, session: SessionId, content_revision: u64) -> Result<(), AppError> {
+        if self.persisting || self.closing {
+            return Err(AppError::STORE_BUSY);
+        }
         if self.exporting {
             return Err(AppError::EXPORT_BUSY);
         }
@@ -150,6 +177,7 @@ impl SessionCoordinator {
                 }
             }
             self.remove_image(&image_id);
+            self.saved_pixels_changed |= self.stored.is_some();
         }
         self.snapshot.content_revision += 1;
         // Invalidate any draft replacement approval based on the pre-edit Idle revision.
@@ -245,6 +273,7 @@ impl SessionCoordinator {
             .remove(&command.image_id)
             .ok_or(AppError::PREVIEW_UNAVAILABLE)?;
         image.asset.rgba.copy_from_slice(&prepared.asset.rgba);
+        self.saved_pixels_changed |= self.stored.is_some();
         image.preview = preview.into();
         step.capture = Some(replacement.clone());
         for action in &mut draft.actions {
@@ -267,6 +296,9 @@ impl SessionCoordinator {
         revision: u64,
         replace_draft: bool,
     ) -> Result<SessionId, AppError> {
+        if self.persisting || self.closing {
+            return Err(AppError::STORE_BUSY);
+        }
         if self.exporting {
             return Err(AppError::EXPORT_BUSY);
         }
@@ -276,17 +308,13 @@ impl SessionCoordinator {
         if self.snapshot.revision != revision {
             return Err(AppError::STALE);
         }
-        if self
-            .draft
-            .as_ref()
-            .is_some_and(RecordingDraft::requires_replacement)
-            && !replace_draft
-        {
+        if self.persistence_status().dirty && !replace_draft {
             return Err(AppError::REPLACE_REQUIRED);
         }
         self.snapshot.error = None;
+        self.snapshot.startup_failed = false;
         self.transition(SessionState::Starting);
-        let id = SessionId(self.snapshot.revision);
+        let id = self.runtime_session(self.snapshot.revision);
         self.snapshot.session_id = Some(id);
         self.snapshot.action_count = 0;
         Ok(id)
@@ -294,6 +322,8 @@ impl SessionCoordinator {
 
     pub(crate) fn activate(&mut self, id: SessionId) {
         self.images.clear();
+        self.stored = None;
+        self.saved_pixels_changed = false;
         self.preview_bytes = 0;
         self.total_image_bytes = 0;
         self.snapshot.content_revision += 1;
@@ -467,6 +497,8 @@ impl SessionCoordinator {
     pub(crate) fn fail(&mut self, error: AppError) {
         if self.snapshot.error.is_none() {
             self.snapshot.error = Some(error);
+            self.snapshot.startup_failed = self.snapshot.session_id.is_some()
+                && self.draft.as_ref().map(|draft| draft.session_id) != self.snapshot.session_id;
             self.snapshot.revision += 1;
         }
         if let Some(draft) = &mut self.draft

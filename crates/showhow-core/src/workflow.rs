@@ -8,7 +8,7 @@ const MAX_TEXT: usize = 2_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(transparent)]
-pub struct StepId(u64);
+pub struct StepId(pub(crate) u64);
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -34,7 +34,7 @@ pub struct WorkflowDraft {
     pub description: String,
     pub steps: Vec<WorkflowStep>,
     #[serde(skip)]
-    next_step_id: u64,
+    pub(crate) next_step_id: u64,
 }
 
 #[derive(Deserialize)]
@@ -64,6 +64,7 @@ pub enum WorkflowEdit {
         title: Option<String>,
         description: Option<String>,
         instructions: Vec<InstructionEdit>,
+        manual_instruction: Option<String>,
     },
     SetDetails {
         title: String,
@@ -126,8 +127,9 @@ impl WorkflowDraft {
                 title,
                 description,
                 instructions,
+                manual_instruction,
             } => {
-                self.save_text(title, description, instructions)?;
+                self.save_text(title, description, instructions, manual_instruction)?;
             }
             WorkflowEdit::SetDetails { title, description } => {
                 let title = checked_text(title, MAX_TITLE, false)?;
@@ -143,7 +145,7 @@ impl WorkflowDraft {
                 self.steps[index].instruction = checked_text(instruction, MAX_TEXT, false)?;
             }
             WorkflowEdit::AddManual { instruction } => {
-                if self.steps.len() == MAX_ACTIONS {
+                if self.steps.len() == MAX_ACTIONS || self.next_step_id >= crate::MAX_WIRE_ID - 1 {
                     return Err(AppError::STEP_LIMIT);
                 }
                 let instruction = checked_text(instruction, MAX_TEXT, false)?;
@@ -185,12 +187,24 @@ impl WorkflowDraft {
         title: Option<String>,
         description: Option<String>,
         instructions: Vec<InstructionEdit>,
+        manual_instruction: Option<String>,
     ) -> Result<(), AppError> {
         if instructions.len() > self.steps.len()
-            || (title.is_none() && description.is_none() && instructions.is_empty())
+            || (title.is_none()
+                && description.is_none()
+                && instructions.is_empty()
+                && manual_instruction.is_none())
         {
             return Err(AppError::INVALID_EDIT);
         }
+        if manual_instruction.is_some()
+            && (self.steps.len() == MAX_ACTIONS || self.next_step_id >= crate::MAX_WIRE_ID - 1)
+        {
+            return Err(AppError::STEP_LIMIT);
+        }
+        let manual = manual_instruction
+            .map(|value| checked_text(value, MAX_TEXT, false))
+            .transpose()?;
         let title = title
             .map(|value| checked_text(value, MAX_TITLE, false))
             .transpose()?;
@@ -219,6 +233,15 @@ impl WorkflowDraft {
         for (index, instruction) in updates {
             self.steps[index].instruction = instruction;
         }
+        if let Some(instruction) = manual {
+            self.steps.push(WorkflowStep {
+                id: StepId(self.next_step_id),
+                instruction,
+                source: StepSource::Manual,
+                capture: None,
+            });
+            self.next_step_id += 1;
+        }
         Ok(())
     }
 
@@ -238,13 +261,15 @@ fn image_id(capture: Option<CaptureState>) -> Option<String> {
     }
 }
 
+pub(crate) fn valid_text(value: &str, max: usize, allow_empty: bool) -> bool {
+    value.len() <= 4 * max
+        && value.trim().chars().count() <= max
+        && (allow_empty || !value.trim().is_empty())
+}
+
 fn checked_text(value: String, max: usize, allow_empty: bool) -> Result<String, AppError> {
-    let trimmed = value.trim();
-    if value.len() > 4 * max
-        || trimmed.chars().count() > max
-        || (!allow_empty && trimmed.is_empty())
-    {
+    if !valid_text(&value, max, allow_empty) {
         return Err(AppError::INVALID_EDIT);
     }
-    Ok(trimmed.to_owned())
+    Ok(value.trim().to_owned())
 }

@@ -2,6 +2,11 @@
 
 mod foundation;
 mod pdf_export;
+mod persistence;
+use persistence::{
+    CloseGate, Library, get_persistence_status, list_workflows, load_workflow,
+    request_confirmation_attention, resolve_window_close, save_workflow,
+};
 mod recording;
 
 use recording::{
@@ -61,7 +66,9 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
         let native = Arc::new(showhow_platform::WindowsRecording::default());
         Some(Arc::new(
             showhow_core::RecordingService::new(
-                showhow_core::SessionCoordinator::default(),
+                showhow_core::SessionCoordinator::with_runtime_seed(
+                    uuid::Uuid::new_v4().as_u128() as u64
+                ),
                 native.clone(),
                 native,
                 Arc::new(showhow_platform::WindowsSessionLock),
@@ -77,6 +84,21 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
 
     let app = tauri::Builder::default()
         .manage(state)
+        .manage(CloseGate::default())
+        .setup(|app| {
+            let repository = app.path().app_local_data_dir().ok().map(|root| {
+                Arc::new(showhow_infra::FileWorkflowRepository::new(
+                    root.join("workflows"),
+                )) as Arc<dyn showhow_core::WorkflowRepository>
+            });
+            app.manage(Library(repository));
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if window.label() == "main" {
+                window.state::<CloseGate>().on_window_event(window, event);
+            }
+        })
         .manage(ExportState::default())
         .invoke_handler(tauri::generate_handler![
             get_app_info,
@@ -92,7 +114,13 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
             get_screenshot_preview,
             redact_screenshot,
             export_pdf,
-            cancel_pdf_export
+            cancel_pdf_export,
+            get_persistence_status,
+            list_workflows,
+            load_workflow,
+            save_workflow,
+            resolve_window_close,
+            request_confirmation_attention
         ])
         .build(tauri::generate_context!())?;
 

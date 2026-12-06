@@ -213,7 +213,14 @@ fn transitions_require_matching_identity_revision_and_state() {
     assert_eq!(stopped.state, SessionState::Stopping);
     wait(|| service.snapshot().state == SessionState::Idle);
     wait(|| lock(&service.worker).as_ref().unwrap().join.is_finished());
-    let next = start(&service);
+    let idle_revision = service.snapshot().revision;
+    assert_eq!(
+        service.start(target(), idle_revision, false),
+        Err(AppError::REPLACE_REQUIRED)
+    );
+    service.start(target(), idle_revision, true).unwrap();
+    wait(|| service.snapshot().state == SessionState::Recording);
+    let next = service.snapshot();
     assert_ne!(resumed.session_id, next.session_id);
     assert!(next.revision > resumed.revision);
     assert_eq!(
@@ -427,6 +434,7 @@ fn approved_failed_startups_preserve_the_previous_completed_draft() {
         await_worker(&service);
         assert_eq!(service.snapshot().state, SessionState::Idle);
         assert_eq!(service.snapshot().error, Some(error));
+        assert!(service.snapshot().startup_failed);
         let retained = service.draft().unwrap();
         assert_eq!(retained.session_id, previous.session_id);
         assert_eq!(retained.outcome, previous.outcome);
@@ -1704,6 +1712,7 @@ fn save_text_validates_the_entire_batch_before_updating_the_workflow() {
             content_revision: revision,
             edit: WorkflowEdit::SaveText {
                 title: Some("  Café  ".into()),
+                manual_instruction: None,
                 description: Some("Context".into()),
                 instructions: vec![
                     InstructionEdit {
@@ -1746,3 +1755,5 @@ fn save_text_validates_the_entire_batch_before_updating_the_workflow() {
     assert_eq!(updated.steps[0].instruction, "Edited first");
     assert_eq!(updated.steps[1].instruction, "Edited second");
 }
+
+mod persistence;

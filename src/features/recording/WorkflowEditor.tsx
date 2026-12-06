@@ -30,14 +30,14 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
   return (
     <section className="panel" aria-labelledby="workflow-heading">
       <h2 id="workflow-heading">Workflow review</h2>
-      <p>This draft is kept in memory and is lost when ShowHow closes.</p>
+      <p>Save Workflow writes the current draft to your local library. Save All Changes applies text to the editor.</p>
       <div className="workflow-save">
         <div className="recording-controls">
           <button type="button" className="save-workflow" disabled={textDisabled || !pendingText} onClick={saveAll}>Save All Changes</button>
           {hasPendingEdits && <button type="button" className="discard-workflow" disabled={textDisabled} onClick={discardText}>Discard unsaved changes</button>}
         </div>
         <p role="status">{saveStatus.state === 'saving' ? 'Saving…' : saveStatus.state === 'failed' ? 'Save failed. Unsaved changes kept.' :
-          hasPendingEdits ? 'Unsaved changes' : saveStatus.state === 'saved' ? 'Saved' : 'All changes saved'}</p>
+          hasPendingEdits ? 'Unsaved changes' : saveStatus.state === 'saved' ? 'Saved in editor' : 'No pending text edits'}</p>
         {saveStatus.state === 'failed' && <p role="alert">{saveStatus.message}</p>}
         {!originalSession && <p role="alert">These edits belong to a different workflow. Discard them to continue.</p>}
       </div>

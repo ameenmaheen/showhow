@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { CapturePreview, captureLabel } from './CapturePreview';
+import { WorkflowLibrary } from './WorkflowLibrary';
 import { WorkflowEditor } from './WorkflowEditor';
 import type { useRecording } from './useRecording';
 
 export function Recording({ workspace }: { workspace: ReturnType<typeof useRecording> }) {
   const { session, draft, targets, selected, select, busy, error, connectionError,
-    refresh, start, control, draftReady, confirmation, cancelReplacement, confirmReplacement,
+    refresh, start, control, draftReady, confirmation,
     screenshots, changeScreenshots, edit, redact,
     exportWorkflowPdf, cancelExport, pdfRunning, pdfProgress, pdfCancellable, textEditor } = workspace;
   const [openImage, setOpenImage] = useState<{ session: number; id: string }>();
@@ -27,7 +28,7 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
               {targets.map((target) => <option key={target.id} value={target.id}>{target.displayName}</option>)}
             </select>
           </label>
-          <button type="button" disabled={busy || !selected || phase !== 'idle' || !draftReady || confirmation || textEditor.hasPendingEdits} onClick={start}>Start recording</button>
+          <button type="button" disabled={busy || !selected || phase !== 'idle' || !draftReady || confirmation} onClick={start}>Start recording</button>
         </div>
         <p>
           <label><input type="checkbox" checked={screenshots} disabled={busy || phase !== 'idle'}
@@ -35,20 +36,16 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
             Capture screenshots after recorded actions
           </label>
         </p>
-        <p id="capture-privacy">Screenshots may contain sensitive information. Review them before sharing. Images stay in memory.</p>
-        {confirmation && (
-          <div role="group" aria-label="Draft replacement confirmation">
-            <p>Replace the current draft, including its edits and screenshots, when the new recording starts?</p>
-            <div className="recording-controls">
-              <button type="button" onClick={confirmReplacement}>Replace draft and start</button>
-              <button type="button" onClick={cancelReplacement}>Keep draft</button>
-            </div>
-          </div>
-        )}
+        <p id="capture-privacy">Screenshots may contain sensitive information. Review them before sharing. Screenshots stay in memory until you save the workflow to the local library.</p>
+
       </section>
       <section className="panel" aria-labelledby="recording-session-heading">
         <h2 id="recording-session-heading">Session</h2>
-        <p role="status">{connectionError ? 'Status unavailable' : <><span className="session">{phase ?? 'Loading'}</span>{phase && ` · ${session?.actionCount ?? 0} accepted actions`}</>}</p>
+        <p role="status">{connectionError ? 'Status unavailable' : <><span className="session">{phase ?? 'Loading'}</span>{phase && phase !== 'idle' && ` · ${session?.actionCount ?? 0} accepted actions`}</>}</p>
+        {phase === 'starting' && <p>Preparing the selected window. Wait for Recording before sending input.</p>}
+        {phase === 'recording' && <p>Switch to the selected external window. Input is accepted only while that window is in front.</p>}
+        {phase === 'idle' && !session?.startupFailed && draft?.outcome?.status === 'complete' &&
+          !workspace.persistence?.stored && <p>{draft.actions.length ? `Last recording accepted ${draft.actions.length} actions.` : 'No actions were captured. Start again, wait for Recording, then focus the selected window and press F8.'}</p>}
         <p>F6 pauses, F7 resumes, F9 stops. F8 is the only recorded key. Use these shortcuts without modifiers.</p>
         <div className="recording-controls">
           {phase === 'paused'
@@ -57,9 +54,12 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
           <button type="button" disabled={busy || !phase || phase === 'idle' || phase === 'stopping'} onClick={() => control('stop')}>Stop</button>
         </div>
         {error && <p role="alert">{error}</p>}
-        {session?.error && <p role="alert">{session.error.message}</p>}
+        {session?.error && <p role="alert">{session.startupFailed
+          ? `Recording could not start. ${session.error.message} Your previous work is still available.`
+          : session.error.message}</p>}
         {connectionError && <p role="alert">Connection interrupted. Retrying. Use F9 to stop an active session.</p>}
       </section>
+      <WorkflowLibrary workspace={workspace} />
       {draft?.workflow ? (
         <WorkflowEditor key={draft.sessionId} sessionId={draft.sessionId} workflow={draft.workflow}
           disabled={busy || phase !== 'idle' || !draftReady || confirmation} previewReady={draftReady} edit={edit} redact={redact}

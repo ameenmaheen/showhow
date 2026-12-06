@@ -1,0 +1,31 @@
+sequenceDiagram
+    participant User
+    participant UI as Editor or close prompt
+    participant App as Local app IPC
+    participant Core as Session coordinator
+    participant Store as Workflow repository
+    User->>UI: Save Workflow or Save before continuing
+    UI->>App: Save expected runtime revisions and optional pending text
+    App->>Core: Reserve Idle and validate a staged candidate
+    App->>Store: Lock writer and check stored revision
+    Store->>Store: Stage, flush and publish one record
+    alt Published
+        Store-->>App: Durable identity and revision
+        App->>Core: Apply candidate, mark saved and release reservation
+        App-->>UI: Continue approved action
+    else Failed
+        App->>Core: Release reservation and keep dirty draft
+        App-->>UI: Show error and retain work
+    end
+    Note over User,UI: Modal pins the presented revision and queues one native close
+    opt Approved recording replacement
+        UI->>Core: Start against runtime revision and dirty state
+        Core-->>UI: Acknowledge starting session and revision
+        UI->>UI: Discard pending editor text only when that draft activates
+        Core-->>UI: Recording ready, startup failure, or completed action review
+    end
+    opt Authorized Open
+        App->>Core: Reserve and verify discard decision
+        App->>Store: Load and validate record
+        App->>Core: Restore valid workflow with new runtime identities
+    end

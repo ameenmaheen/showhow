@@ -76,6 +76,7 @@ export type SaveWorkflowText = {
   title?: string;
   description?: string;
   instructions: { stepId: number; instruction: string }[];
+  manualInstruction?: string;
 };
 
 export type WorkflowEdit =

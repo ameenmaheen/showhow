@@ -105,3 +105,18 @@ Use printpdf 0.13.0 (MIT), unicode-normalization 0.1.26 ((MIT OR Apache-2.0) AND
 ## PDF-001-FIX save decision
 
 Use one atomic, text-only edit on the current backend revision. Keep controlled pending values across in-app navigation and require an acknowledged save or explicit discard before export. This avoids exporting stale text while preserving the existing export lease, recording guards and redaction checks.
+
+## PST-001 approved persistence decisions
+
+| ID | Approved decision | Implementation |
+| --- | --- | --- |
+| PST-D01 | Application-managed workflow library | Tauri supplies the local app data workflows root. IPC uses an opaque UUID. |
+| PST-D02 | Single versioned record per workflow | One schema-v1 JSON record holds ordered steps and Base64 lossless PNG assets. |
+| PST-D03 | Dedicated persistence DTOs | Store durable IDs and revisions independently of runtime drafts and preview IDs. |
+| PST-D04 | Revision-checked atomic replacement | Validate expected stored revision under a cross-process file lock. Flush a sibling stage before publishing. |
+| PST-D05 | Coordinator-owned persistence reservations | Rust reserves Idle state and releases the reservation on success or failure. I/O runs off the lock. |
+| PST-D06 | Save, Discard and Cancel protection | Guard Open, recording replacement and native close using frontend pending state plus backend dirty state. |
+| PST-D07 | No autosave or historical revisions | Save is explicit and replaces the current record. A failed update can leave earlier pixels in the previously saved file. |
+| PST-D08 | Separate persistence and portable package formats | Library JSON is private application storage. Portable .showhow packaging remains deferred. |
+
+ADR-001 through ADR-027 remain in force.

@@ -1,5 +1,5 @@
 use crate::SessionId;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub const MAX_FRAME_SIDE: u32 = 4096;
 pub(crate) const MAX_IMAGE_BYTES: usize = 512 * 1024;
@@ -52,14 +52,14 @@ pub(crate) struct CaptureKey {
     pub revision: u64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ImageCoordinateSpace {
     TargetWindowPixels,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AssetMetadata {
     pub width: u32,
     pub height: u32,
@@ -76,7 +76,7 @@ pub struct ScreenshotAsset {
 }
 
 impl ScreenshotAsset {
-    pub(crate) fn valid(&self) -> bool {
+    pub fn valid(&self) -> bool {
         let m = self.metadata;
         (1..=MAX_ASSET_WIDTH).contains(&m.width)
             && (1..=MAX_ASSET_HEIGHT).contains(&m.height)

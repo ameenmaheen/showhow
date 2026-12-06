@@ -8,7 +8,7 @@ ShowHow is an offline-first modular monolith. The React WebView calls Tauri IPC.
 | --- | --- | --- |
 | showhow-core | Domain state, errors, ports and future policy | None |
 | showhow-platform | OS identification and future native integrations | showhow-core |
-| showhow-infra | Future local storage, image, ZIP and PDF infrastructure | showhow-core |
+| showhow-infra | Local workflow storage, image and PDF infrastructure, and planned ZIP adapters | showhow-core |
 | showhow-app | Tauri composition root and IPC | All three library crates |
 
 The primary target is Windows 11. An X11 adapter may follow Windows acceptance. The Day 1 spike remains an independent reference. Future runtime data belongs in the user's application data directory. See the [approved ADRs](DECISIONS.md).
@@ -58,3 +58,7 @@ The main WebView submits its reviewed identity and content revision. The applica
 ## PDF-001-FIX workflow text save
 
 Controlled pending text lives above the Home and Recording views. The editor sends a single text-only batch through existing workflow IPC. Core validates the revision, text and step identities before applying any field. PDF export takes only an acknowledged Rust workflow revision after the user saves or discards pending UI edits. See the [export and save sequence](diagrams/sequence/export-flow.mmd).
+
+## PST-001 workflow library
+
+Tauri injects its local app data workflows directory into the infrastructure repository. Core defines the repository port, stored workflow DTOs, revision and dirty policy, and a coordinator reservation. Save snapshots current retained assets under the reservation. Load validates a complete record before replacing the active workflow. Filesystem work runs on a blocking worker outside the coordinator lock. See [persistence flow](diagrams/sequence/workflow-persistence.mmd).

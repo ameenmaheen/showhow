@@ -1,0 +1,15 @@
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Saving: Matching revision and complete draft
+    Idle --> Opening: Matching revision and approved replacement
+    Saving --> Idle: Publication succeeds or fails
+    Opening --> Idle: Restore validated snapshot or retain draft
+    Idle --> CloseDecision: Native close request
+    CloseDecision --> Idle: Cancel or failed Save
+    CloseDecision --> Saving: Revalidate presented revision and save before close
+    CloseDecision --> Closing: Approved clean close or Discard
+    Closing --> [*]: Existing worker shutdown
+    note right of Saving
+        Save and Open block conflicting operations.
+        Failed I/O preserves the draft and pending editor text.
+    end note

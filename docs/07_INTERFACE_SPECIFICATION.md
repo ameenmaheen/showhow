@@ -33,7 +33,6 @@ The names and payload outlines below describe future work. IDs are opaque, paths
 
 | Planned commands | Contract outline |
 | --- | --- |
-| `save_workflow`, `load_workflow` | Persist and open via app-mediated references |
 | `redact_screenshot` | Validate workflow revision, screenshot ID and image-space rectangles; cover the full selected regions |
 | `export_pdf`, `export_workflow` | Use reviewed workflow revision and approved destination; return a cancellable operation reference |
 | `import_workflow` | Validate an untrusted package from an approved source; return reviewable metadata and steps |
@@ -67,3 +66,16 @@ The local main WebView invokes `export_pdf` with `request: { sessionId, contentR
 ## PDF-001-FIX text batch
 
 The existing `edit_workflow` command accepts `edit: { type: "saveText", title?, description?, instructions: [{ stepId, instruction }] }` along with `sessionId` and `contentRevision`. At least one field change is required. Duplicate or missing step IDs, invalid text, and stale or blocked revisions reject the full batch with no revision advance. A successful response returns the authoritative workflow review with one updated revision. The frontend keeps pending values until acknowledgement or explicit discard and guards the existing export IPC entry point.
+
+## PST-001 implemented IPC
+
+- get_persistence_status returns lifecycle revision, content revision, durable stored ID and revision when present, dirty, busy, canSave, and previousPixelsMayBeSensitive.
+- list_workflows returns UUID, title, stored revision or a structured record error.
+- save_workflow accepts request { revision, contentRevision, edit? } and returns persistence status. Optional edit must be a text batch. Rust applies the staged edit to the open draft after publication succeeds.
+- load_workflow accepts request { id, revision, discard }. Rust requires explicit discard for a dirty draft and swaps only after validation.
+- showhow:close-requested is targeted at the main WebView. resolve_window_close accepts revision and decision (close, discard or cancel) only following a native request.
+- The existing saveText workflow edit accepts optional manualInstruction so Save Workflow can stage valid pending text and a new manual step together.
+- request_confirmation_attention is restricted to the main window. It requests restore and focus or taskbar attention. Native-close attention requires a pending native close. Recording and Open prompts request focus only while Idle.
+- Session snapshots include startupFailed on an attempt failure before the replacement draft activates. Completed workflow reviews retain the accepted actions even when the Idle live count resets.
+
+These commands are local-only and accept no filesystem paths.

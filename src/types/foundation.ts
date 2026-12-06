@@ -24,5 +24,6 @@ export interface SessionSnapshot {
   actionCount?: number;
   contentRevision?: number;
   error?: AppError;
+  startupFailed?: boolean;
   revision: number;
 }

@@ -59,3 +59,8 @@ button:disabled { opacity: .55; cursor: default; }
 .workflow-save .recording-controls { margin: 0 0 .4rem; }
 .save-workflow { font-weight: 700; }
 .discard-workflow { color: #235948; background: #dbeee5; }
+
+.confirmation-dialog { position: fixed; inset: 0; margin: auto; width: min(30rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow: auto; color: inherit; background: white; border: 1px solid #b8d5ca; border-radius: .75rem; padding: 1.25rem; box-shadow: 0 .75rem 2.5rem #132f2940; }
+.confirmation-dialog::backdrop { background: #132f2999; }
+.confirmation-dialog p + p, .confirmation-dialog [role=alert] { margin-top: .6rem; }
+.confirmation-dialog [role=alert] { color: #8b2722; }

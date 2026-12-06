@@ -1,0 +1,35 @@
+classDiagram
+    class SessionCoordinator {
+        stored version and content revision
+        persistence reservation
+        current snapshot and retained assets
+    }
+    class WorkflowRepository {
+        <<interface>>
+        list()
+        save()
+        load()
+    }
+    class FileWorkflowRepository {
+        app local data root
+        exclusive writer file lock
+    }
+    class StoredVersion {
+        workflow UUID
+        stored revision
+    }
+    class WorkflowData {
+        title and description
+        next step ID
+        ordered stored steps
+    }
+    class StoredStep {
+        stable step ID
+        instruction
+        manual or recorded source
+        optional PNG asset
+    }
+    FileWorkflowRepository ..|> WorkflowRepository
+    WorkflowRepository ..> WorkflowData : validates snapshot
+    WorkflowData *-- StoredStep
+    SessionCoordinator --> StoredVersion : tracks saved workflow

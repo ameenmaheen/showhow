@@ -10,5 +10,10 @@ image = { version = "=0.25.10", default-features = false, features = ["png"] }
 printpdf = { version = "=0.13.0", default-features = false }
 unicode-normalization = "=0.1.26"
 
+base64 = "=0.23.1"
+serde.workspace = true
+serde_json.workspace = true
+uuid = { version = "=1.29.3", features = ["v4"] }
+
 [dev-dependencies]
 lopdf = { version = "=0.47.0", default-features = false }
