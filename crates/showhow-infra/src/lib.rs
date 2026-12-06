@@ -254,3 +254,6 @@ mod redacted_preview_tests {
         assert_eq!(decoded.get_pixel(399, 199).0, [255; 4]);
     }
 }
+
+mod pdf;
+pub use pdf::{render_pdf, save_pdf};

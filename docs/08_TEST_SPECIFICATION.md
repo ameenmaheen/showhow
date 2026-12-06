@@ -47,3 +47,11 @@ Use harmless local windows and explicitly authorized sessions. Test repeated nat
 ## RED-001 verification and acceptance
 
 Automated coverage includes exact retained RGBA pixels inside and outside the rectangle, PNG decoding including alpha and boundaries, downscaled previews, reverse dragging and letterbox mapping, edge rounding, repeated overlap, removed images, stale revisions, Idle enforcement and encoding failure atomicity. Independent source review passed. The user confirmed six of six Windows 11 desktop acceptance checks passed. Follow the exact synthetic-target procedure in the [RED-001 implementation report](reports/RED-001_IMPLEMENTATION_REPORT.md).
+
+## PDF-001 verification and acceptance
+
+Automated tests reopen encoded documents, verify A4 pagination, order and edited Unicode text, and compare decoded lossless PDF image samples with the sanitized source, including a retained 902 × 532 image. Tests cover long text, manual steps, removed images, revision conflicts, active-session rejection, renderer cancellation, destination errors and overwrite protection. The original Windows 11 Save As and end-to-end workflow-to-PDF checks passed as part of the user-confirmed acceptance. See the [PDF-001 implementation report](reports/PDF-001_IMPLEMENTATION_REPORT.md) for commands and a controlled fixture.
+
+## PDF-001-FIX verification
+
+The original PDF-001 desktop checks passed 6/6. Independent PDF inspection confirmed edited Unicode, pagination, redaction and screenshot removal. Corrected-build checks cover a first-click batch save, invalid batch retaining every typed field, retry, Home and Recording round-trip, explicit discard, the export gate and the exact long-word wrap fixture. See the [targeted procedure](reports/PDF-001-FIX_IMPLEMENTATION_REPORT.md). Independent source review passed. The user confirmed all four corrected-build Windows 11 desktop checks passed.

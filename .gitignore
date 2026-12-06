@@ -23,6 +23,9 @@ EBWebView/
 webview-cache/
 webview2-cache/
 
+# Generated synthetic review PDFs
+/output/pdf/
+
 # Archives, installers, and compiled binaries
 *.zip
 *.exe

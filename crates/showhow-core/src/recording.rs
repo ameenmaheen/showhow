@@ -52,6 +52,23 @@ pub struct RecordingService {
     thumbnail_encoder: Option<Arc<dyn crate::ScreenshotEncoder>>,
 }
 
+pub struct ExportLease {
+    shared: Arc<Shared>,
+    snapshot: crate::ExportSnapshot,
+}
+
+impl ExportLease {
+    pub fn snapshot(&self) -> &crate::ExportSnapshot {
+        &self.snapshot
+    }
+}
+
+impl Drop for ExportLease {
+    fn drop(&mut self) {
+        lock(&self.shared.coordinator).finish_export();
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
@@ -111,6 +128,28 @@ impl RecordingService {
     #[cfg(test)]
     fn draft(&self) -> Option<RecordingDraft> {
         self.review().1
+    }
+
+    pub fn check_pdf_export(&self, request: &crate::ExportRequest) -> Result<(), AppError> {
+        if self.shared.closing.load(Ordering::Acquire) {
+            return Err(AppError::EXPORT_CANCELLED);
+        }
+        lock(&self.shared.coordinator).check_export(request)?;
+        Ok(())
+    }
+
+    pub fn begin_pdf_export(
+        &self,
+        request: &crate::ExportRequest,
+    ) -> Result<ExportLease, AppError> {
+        if self.shared.closing.load(Ordering::Acquire) {
+            return Err(AppError::EXPORT_CANCELLED);
+        }
+        let snapshot = lock(&self.shared.coordinator).begin_export(request)?;
+        Ok(ExportLease {
+            shared: self.shared.clone(),
+            snapshot,
+        })
     }
 
     pub fn edit_workflow(

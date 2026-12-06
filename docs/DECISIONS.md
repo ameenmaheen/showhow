@@ -95,3 +95,13 @@ CAP-R02 retains a bounded RGBA8 asset separately from its PNG thumbnail. The com
 ## RED-001 implementation decision
 
 Apply permanent redaction by replacing every selected retained RGBA pixel with opaque black. An overlay leaves the underlying pixels available, and blur does not reliably remove sensitive information. Regenerate the thumbnail from the sanitized asset and rotate the image ID in one revision-checked edit. This removes access through the old ID and provides no undo. Previously delivered preview bytes cannot be recalled. The 27 approved ADRs remain in force.
+
+## PDF-001 implementation decisions
+
+Keep the approved printpdf stack and reuse Day 1's image XObject placement. A bounded read lease closes the race between exporting a reviewed revision and later redacting it. Flatten current pixels to a single lossless RGB image and omit erased assets and workflow actions to make the PDF a static guide. The native save dialog approves a path. A same-directory staging file and no-replacement publication keep existing files intact and prevent partial final PDFs.
+
+Use printpdf 0.13.0 (MIT), unicode-normalization 0.1.26 ((MIT OR Apache-2.0) AND Unicode-3.0), the existing windows-sys 0.61.2 (MIT OR Apache-2.0) for the native dialog, and lopdf 0.47.0 (MIT) for PDF decode tests. The bundled Noto Sans Regular is SIL OFL 1.1 with its notice included. Existing dependency versions were retained.
+
+## PDF-001-FIX save decision
+
+Use one atomic, text-only edit on the current backend revision. Keep controlled pending values across in-app navigation and require an acknowledged save or explicit discard before export. This avoids exporting stale text while preserving the existing export lease, recording guards and redaction checks.

@@ -4,10 +4,16 @@
 
 - Record independent source review and desktop results separately from automation. After closure, verify that accepted main and annotated milestone tags match origin GitHub refs. Record the synchronization result.
 
+## PDF-001 offline workflow export — complete
+
+- The user confirmed all six original Windows 11 acceptance checks passed. Independent PDF inspection confirmed edited Unicode, pagination, redaction and screenshot removal. [PDF-001 implementation report](reports/PDF-001_IMPLEMENTATION_REPORT.md)
+- PDF-001-FIX adds atomic Save All, retains pending text during Home and Recording navigation, gates export on saving or discarding pending edits, and fixes an overwide wrapped line. Independent source review passed. The user confirmed all four corrected-build Windows 11 desktop checks passed. PDF-001 and PDF-001-FIX close together under `milestone/pdf-001-pdf-export`. [PDF-001-FIX implementation report](reports/PDF-001-FIX_IMPLEMENTATION_REPORT.md)
+
 ## RED-001 permanent screenshot redaction
 
+- RED-001 closed at `42fd45b`. GitHub `main` and the six annotated Day 1 through RED-001 milestone tags match their verified local refs. The PDF branch starts from that accepted commit.
+
 - Implemented permanent opaque-black replacement of selected retained screenshot pixels and sanitized thumbnail regeneration. Independent source review passed. The user confirmed all six Windows 11 desktop acceptance checks passed. See the [RED-001 implementation report](reports/RED-001_IMPLEMENTATION_REPORT.md).
-- EDT-001 is closed locally at `milestone/edt-001-step-editor`. RED-001 is under review on `feature/screenshot-redaction`.
 
 ## EDT-001 workflow editor
 

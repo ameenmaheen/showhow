@@ -4,6 +4,7 @@ mod capture;
 mod coordinator;
 mod domain;
 mod error;
+mod export;
 mod ports;
 mod recording;
 mod redaction;
@@ -17,8 +18,9 @@ pub use capture::{
 pub use coordinator::SessionCoordinator;
 pub use domain::*;
 pub use error::AppError;
+pub use export::{ExportControl, ExportRequest, ExportSnapshot, ExportStep};
 pub use ports::*;
-pub use recording::RecordingService;
+pub use recording::{ExportLease, RecordingService};
 pub use redaction::RedactionCommand;
 pub use workflow::{WorkflowCommand, WorkflowDraft};
 

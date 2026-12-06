@@ -2,7 +2,7 @@
 
 Independent source review passed. The user confirmed all six Windows 11 desktop acceptance checks passed.
 
-EDT-001 independent review and desktop T01–T06 passed, including the 902 × 532 retained image check. Accepted commit `43a337f6bd1bdde5967721e8bab3a64cbbdda0ee` was fast-forwarded into local main and annotated as `milestone/edt-001-step-editor`. That commit is the base of `feature/screenshot-redaction`. RED-001 remains working-tree changes.
+EDT-001 independent review and desktop T01–T06 passed, including the 902 × 532 retained image check. Accepted commit `43a337f6bd1bdde5967721e8bab3a64cbbdda0ee` was fast-forwarded into local main and annotated as `milestone/edt-001-step-editor`. That commit is the base of `feature/screenshot-redaction`. RED-001 closed at `42fd45b5b76273f9f17c733e8d57e9148ab5d7b4`, was fast-forwarded into `main`, and tagged `milestone/red-001-screenshot-redaction`. GitHub `main` and all six accepted milestone tags were verified against local refs.
 
 ## Implementation
 

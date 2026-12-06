@@ -25,7 +25,7 @@ fn capability_report(native: CapabilityStatus) -> PlatformCapabilities {
         replay: native,
         screenshot_capture: native,
         redaction: native,
-        pdf_export: CapabilityStatus::NotImplemented,
+        pdf_export: native,
         workflow_import: CapabilityStatus::NotImplemented,
     }
 }
@@ -43,14 +43,11 @@ mod tests {
         assert_eq!(capabilities.recording, CapabilityStatus::Available);
         assert_eq!(capabilities.screenshot_capture, CapabilityStatus::Available);
         assert_eq!(capabilities.redaction, CapabilityStatus::Available);
+        assert_eq!(capabilities.pdf_export, CapabilityStatus::Available);
         assert!(
-            [
-                capabilities.replay,
-                capabilities.pdf_export,
-                capabilities.workflow_import,
-            ]
-            .iter()
-            .all(|status| *status == CapabilityStatus::NotImplemented)
+            [capabilities.replay, capabilities.workflow_import,]
+                .iter()
+                .all(|status| *status == CapabilityStatus::NotImplemented)
         );
     }
 
@@ -66,7 +63,7 @@ mod tests {
             CapabilityStatus::Unsupported
         );
         assert_eq!(capabilities.redaction, CapabilityStatus::Unsupported);
-        assert_eq!(capabilities.pdf_export, CapabilityStatus::NotImplemented);
+        assert_eq!(capabilities.pdf_export, CapabilityStatus::Unsupported);
         assert_eq!(
             capabilities.workflow_import,
             CapabilityStatus::NotImplemented

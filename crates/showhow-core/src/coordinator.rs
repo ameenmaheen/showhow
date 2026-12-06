@@ -20,6 +20,7 @@ pub struct SessionCoordinator {
     snapshot: SessionSnapshot,
     draft: Option<RecordingDraft>,
     images: BTreeMap<String, RetainedImage>,
+    exporting: bool,
     preview_bytes: usize,
     total_image_bytes: usize,
 }
@@ -37,6 +38,7 @@ impl Default for SessionCoordinator {
             },
             draft: None,
             images: BTreeMap::new(),
+            exporting: false,
             preview_bytes: 0,
             total_image_bytes: 0,
         }
@@ -53,6 +55,9 @@ impl SessionCoordinator {
     }
 
     fn check_edit(&self, session: SessionId, content_revision: u64) -> Result<(), AppError> {
+        if self.exporting {
+            return Err(AppError::EXPORT_BUSY);
+        }
         if self.snapshot.state != SessionState::Idle {
             return Err(AppError::BUSY);
         }
@@ -62,6 +67,68 @@ impl SessionCoordinator {
             return Err(AppError::STALE);
         }
         Ok(())
+    }
+
+    pub(crate) fn check_export(
+        &self,
+        request: &crate::ExportRequest,
+    ) -> Result<&crate::WorkflowDraft, AppError> {
+        self.check_edit(request.session_id, request.content_revision)?;
+        let workflow = self
+            .draft
+            .as_ref()
+            .filter(|draft| matches!(draft.outcome, Some(RecordingOutcome::Complete)))
+            .and_then(|draft| draft.workflow.as_ref())
+            .ok_or(AppError::WORKFLOW_UNAVAILABLE)?;
+        if workflow.steps.is_empty() {
+            return Err(AppError::EXPORT_EMPTY);
+        }
+        Ok(workflow)
+    }
+
+    pub(crate) fn begin_export(
+        &mut self,
+        request: &crate::ExportRequest,
+    ) -> Result<crate::ExportSnapshot, AppError> {
+        let workflow = self.check_export(request)?;
+        let mut image_bytes = 0;
+        let steps = workflow
+            .steps
+            .iter()
+            .map(|step| {
+                let image = match step.capture.as_ref() {
+                    Some(CaptureState::Captured {
+                        image_id, asset, ..
+                    }) => {
+                        let image = self.images.get(image_id).ok_or(AppError::EXPORT_FAILED)?;
+                        image_bytes += image.asset.rgba.len();
+                        if !image.asset.valid()
+                            || image.asset.metadata != *asset
+                            || image_bytes > MAX_DRAFT_IMAGE_BYTES
+                        {
+                            return Err(AppError::EXPORT_FAILED);
+                        }
+                        Some(image.asset.clone())
+                    }
+                    _ => None,
+                };
+                Ok(crate::ExportStep {
+                    instruction: step.instruction.clone(),
+                    image,
+                })
+            })
+            .collect::<Result<Vec<_>, AppError>>()?;
+        let snapshot = crate::ExportSnapshot {
+            title: workflow.title.clone(),
+            description: workflow.description.clone(),
+            steps,
+        };
+        self.exporting = true;
+        Ok(snapshot)
+    }
+
+    pub(crate) fn finish_export(&mut self) {
+        self.exporting = false;
     }
 
     pub(crate) fn edit_workflow(
@@ -200,6 +267,9 @@ impl SessionCoordinator {
         revision: u64,
         replace_draft: bool,
     ) -> Result<SessionId, AppError> {
+        if self.exporting {
+            return Err(AppError::EXPORT_BUSY);
+        }
         if self.snapshot.state != SessionState::Idle {
             return Err(AppError::BUSY);
         }

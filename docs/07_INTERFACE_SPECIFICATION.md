@@ -57,3 +57,13 @@ CAP-001 adds the current-draft preview command, and EDT-001 adds the revision-ch
 ## RED-001 implemented IPC
 
 The trusted local main webview invokes `redact_screenshot` with a `command` containing `sessionId`, `contentRevision`, `stepId`, `imageId`, `confirmed: true` and `selection`. Selection contains `viewport: { width, height }`, `start: { x, y }` and `end: { x, y }` in viewport-relative CSS pixels. Rust uses the current thumbnail dimensions to derive the contain rectangle and validates the draft, ownership and selection. Successful responses return the updated recording review snapshot and a new image ID. Preview requests must use that new ID. Structured errors cover invalid selections, stale or missing images, busy state and encoding failure. None of these errors publishes a partial edit.
+
+## PDF-001 implemented IPC
+
+The local main WebView invokes `export_pdf` with `request: { sessionId, contentRevision }`, `jobId` and a Tauri progress channel. There is no destination path field. A native Windows save dialog supplies the path and export revalidates the revision after the dialog returns. Progress is `{ stage: "render", completed, total }` or `{ stage: "save" }`. Success returns no filesystem path. Structured errors identify stale, active, incomplete or empty drafts, unsupported text, cancellation, rendering or destination failures, and an existing destination.
+
+`cancel_pdf_export` takes `jobId`. It returns true if cancellation won the reservation to publish, otherwise false. The export promise reports the outcome. This channel and the existing session state have separate lifetimes. PDF export does not edit the workflow.
+
+## PDF-001-FIX text batch
+
+The existing `edit_workflow` command accepts `edit: { type: "saveText", title?, description?, instructions: [{ stepId, instruction }] }` along with `sessionId` and `contentRevision`. At least one field change is required. Duplicate or missing step IDs, invalid text, and stale or blocked revisions reject the full batch with no revision advance. A successful response returns the authoritative workflow review with one updated revision. The frontend keeps pending values until acknowledgement or explicit discard and guards the existing export IPC entry point.

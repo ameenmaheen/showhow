@@ -6,7 +6,8 @@ import type { useRecording } from './useRecording';
 export function Recording({ workspace }: { workspace: ReturnType<typeof useRecording> }) {
   const { session, draft, targets, selected, select, busy, error, connectionError,
     refresh, start, control, draftReady, confirmation, cancelReplacement, confirmReplacement,
-    screenshots, changeScreenshots, edit, redact } = workspace;
+    screenshots, changeScreenshots, edit, redact,
+    exportWorkflowPdf, cancelExport, pdfRunning, pdfProgress, pdfCancellable, textEditor } = workspace;
   const [openImage, setOpenImage] = useState<{ session: number; id: string }>();
   const phase = connectionError ? undefined : session?.state;
   return (
@@ -26,7 +27,7 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
               {targets.map((target) => <option key={target.id} value={target.id}>{target.displayName}</option>)}
             </select>
           </label>
-          <button type="button" disabled={busy || !selected || phase !== 'idle' || !draftReady || confirmation} onClick={start}>Start recording</button>
+          <button type="button" disabled={busy || !selected || phase !== 'idle' || !draftReady || confirmation || textEditor.hasPendingEdits} onClick={start}>Start recording</button>
         </div>
         <p>
           <label><input type="checkbox" checked={screenshots} disabled={busy || phase !== 'idle'}
@@ -61,7 +62,10 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
       </section>
       {draft?.workflow ? (
         <WorkflowEditor key={draft.sessionId} sessionId={draft.sessionId} workflow={draft.workflow}
-          disabled={busy || phase !== 'idle' || !draftReady || confirmation} previewReady={draftReady} edit={edit} redact={redact} />
+          disabled={busy || phase !== 'idle' || !draftReady || confirmation} previewReady={draftReady} edit={edit} redact={redact}
+          exportPdf={exportWorkflowPdf} cancelExport={cancelExport} pdfRunning={pdfRunning}
+          pdfProgress={pdfProgress} pdfCancellable={pdfCancellable} textEditor={textEditor}
+          textDisabled={busy || phase !== 'idle' || confirmation} />
       ) : <section className="panel" aria-labelledby="recording-draft-heading">
         <h2 id="recording-draft-heading">Action review</h2>
         {draft?.outcome?.status === 'complete' && <p>Complete draft · {draft.actions.length} actions</p>}

@@ -1,7 +1,23 @@
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import type { RecordingDraft, RecordingTarget, SessionCommand, WorkflowCommand, RedactionCommand } from '../types/recording';
 import type { AppInfo, PlatformCapabilities, SessionSnapshot } from '../types/foundation';
+
+export type PdfProgress =
+  | { stage: 'render'; completed: number; total: number }
+  | { stage: 'save' };
+
+export function exportPdf(
+  request: { sessionId: number; contentRevision: number },
+  jobId: number,
+  update: (progress: PdfProgress) => void,
+) {
+  const progress = new Channel<PdfProgress>(update);
+  return invoke<void>('export_pdf', { request, jobId, progress });
+}
+
+export const cancelPdfExport = (jobId: number) =>
+  invoke<boolean>('cancel_pdf_export', { jobId });
 
 export const getAppInfo = () => invoke<AppInfo>('get_app_info');
 export const getPlatformCapabilities = () =>

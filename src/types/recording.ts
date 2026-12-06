@@ -71,7 +71,15 @@ export interface WorkflowDraft {
   }[];
 }
 
+export type SaveWorkflowText = {
+  type: 'saveText';
+  title?: string;
+  description?: string;
+  instructions: { stepId: number; instruction: string }[];
+};
+
 export type WorkflowEdit =
+  | SaveWorkflowText
   | { type: 'setDetails'; title: string; description: string }
   | { type: 'setInstruction'; stepId: number; instruction: string }
   | { type: 'addManual'; instruction: string }

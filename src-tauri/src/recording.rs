@@ -250,6 +250,20 @@ mod tests {
     }
 
     #[test]
+    fn save_text_wire_accepts_only_text_and_stable_step_ids() -> serde_json::Result<()> {
+        let request = json!({
+            "sessionId": 1, "contentRevision": 2,
+            "edit": { "type": "saveText", "title": "Café",
+                "instructions": [{ "stepId": 7, "instruction": "Check the result" }] }
+        });
+        serde_json::from_value::<WorkflowCommand>(request.clone())?;
+        let mut invalid = request;
+        invalid["edit"]["instructions"][0]["action"] = json!({ "type": "shortcut", "key": "f8" });
+        assert!(serde_json::from_value::<WorkflowCommand>(invalid).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn command_uses_camel_case_identity_and_revision() -> serde_json::Result<()> {
         let command: SessionCommand =
             serde_json::from_value(json!({"sessionId": 1, "revision": 2}))?;

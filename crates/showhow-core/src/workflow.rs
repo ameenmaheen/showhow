@@ -1,11 +1,12 @@
 use crate::{Action, AppError, CaptureState, RecordedAction, SessionId, coordinator::MAX_ACTIONS};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 
 const DEFAULT_TITLE: &str = "Untitled workflow";
 const MAX_TITLE: usize = 160;
 const MAX_TEXT: usize = 2_000;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize, Serialize)]
 #[serde(transparent)]
 pub struct StepId(u64);
 
@@ -59,6 +60,11 @@ pub enum MoveDirection {
     deny_unknown_fields
 )]
 pub enum WorkflowEdit {
+    SaveText {
+        title: Option<String>,
+        description: Option<String>,
+        instructions: Vec<InstructionEdit>,
+    },
     SetDetails {
         title: String,
         description: String,
@@ -80,6 +86,13 @@ pub enum WorkflowEdit {
     RemoveScreenshot {
         step_id: StepId,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstructionEdit {
+    pub(crate) step_id: StepId,
+    pub(crate) instruction: String,
 }
 
 impl WorkflowDraft {
@@ -109,6 +122,13 @@ impl WorkflowDraft {
 
     pub(crate) fn apply(&mut self, edit: WorkflowEdit) -> Result<Option<String>, AppError> {
         match edit {
+            WorkflowEdit::SaveText {
+                title,
+                description,
+                instructions,
+            } => {
+                self.save_text(title, description, instructions)?;
+            }
             WorkflowEdit::SetDetails { title, description } => {
                 let title = checked_text(title, MAX_TITLE, false)?;
                 let description = checked_text(description, MAX_TEXT, true)?;
@@ -158,6 +178,48 @@ impl WorkflowDraft {
             }
         }
         Ok(None)
+    }
+
+    fn save_text(
+        &mut self,
+        title: Option<String>,
+        description: Option<String>,
+        instructions: Vec<InstructionEdit>,
+    ) -> Result<(), AppError> {
+        if instructions.len() > self.steps.len()
+            || (title.is_none() && description.is_none() && instructions.is_empty())
+        {
+            return Err(AppError::INVALID_EDIT);
+        }
+        let title = title
+            .map(|value| checked_text(value, MAX_TITLE, false))
+            .transpose()?;
+        let description = description
+            .map(|value| checked_text(value, MAX_TEXT, true))
+            .transpose()?;
+        let mut seen = BTreeSet::new();
+        let updates = instructions
+            .into_iter()
+            .map(|edit| {
+                if !seen.insert(edit.step_id) {
+                    return Err(AppError::INVALID_EDIT);
+                }
+                Ok((
+                    self.index(edit.step_id)?,
+                    checked_text(edit.instruction, MAX_TEXT, false)?,
+                ))
+            })
+            .collect::<Result<Vec<_>, AppError>>()?;
+        if let Some(title) = title {
+            self.title = title;
+        }
+        if let Some(description) = description {
+            self.description = description;
+        }
+        for (index, instruction) in updates {
+            self.steps[index].instruction = instruction;
+        }
+        Ok(())
     }
 
     fn index(&self, step_id: StepId) -> Result<usize, AppError> {

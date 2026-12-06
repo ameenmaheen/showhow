@@ -1592,3 +1592,157 @@ fn encoding_failure_or_concurrent_edit_cannot_publish_a_partial_redaction() {
         .unwrap();
     assert_eq!(&bytes[4..], &original_rgba()[4..]);
 }
+
+#[test]
+fn pdf_snapshot_exports_only_current_sanitized_ordered_step_images_and_locks_mutation() {
+    use crate::workflow::{MoveDirection, WorkflowEdit};
+    let (service, _, _) = redaction_fixture(2);
+    let first = redaction_command(&service, 0);
+    let request_before = crate::ExportRequest {
+        session_id: first.session_id,
+        content_revision: first.content_revision,
+    };
+    service.redact_screenshot(first).unwrap();
+    assert!(matches!(
+        service.begin_pdf_export(&request_before),
+        Err(AppError::STALE)
+    ));
+
+    let draft = service.draft().unwrap();
+    let steps = draft.workflow.as_ref().unwrap().steps.clone();
+    let apply = |edit| {
+        service.edit_workflow(crate::WorkflowCommand {
+            session_id: draft.session_id,
+            content_revision: service.snapshot().content_revision,
+            edit,
+        })
+    };
+    apply(WorkflowEdit::RemoveScreenshot {
+        step_id: steps[1].id,
+    })
+    .unwrap();
+    apply(WorkflowEdit::SetInstruction {
+        step_id: steps[0].id,
+        instruction: "Sanitized step".into(),
+    })
+    .unwrap();
+    apply(WorkflowEdit::AddManual {
+        instruction: "Manual check".into(),
+    })
+    .unwrap();
+    apply(WorkflowEdit::Move {
+        step_id: steps[1].id,
+        direction: MoveDirection::Up,
+    })
+    .unwrap();
+    let before = service.snapshot();
+    let request = crate::ExportRequest {
+        session_id: draft.session_id,
+        content_revision: before.content_revision,
+    };
+    let export = service.begin_pdf_export(&request).unwrap();
+    let steps = &export.snapshot().steps;
+    assert!(steps[0].image.is_none());
+    assert_eq!(steps[1].instruction, "Sanitized step");
+    let image = steps[1].image.as_ref().unwrap();
+    assert_eq!((image.metadata.width, image.metadata.height), (7, 5));
+    let original = original_rgba();
+    for (index, pixel) in image.rgba.as_chunks::<4>().0.iter().enumerate() {
+        let (x, y) = (index % 7, index / 7);
+        let expected = if (1..6).contains(&x) && (1..4).contains(&y) {
+            &[0, 0, 0, 255]
+        } else {
+            &original[index * 4..index * 4 + 4]
+        };
+        assert_eq!(pixel, expected);
+    }
+    assert_eq!(steps[2].instruction, "Manual check");
+    assert!(steps[2].image.is_none());
+    assert!(matches!(
+        apply(WorkflowEdit::AddManual {
+            instruction: "Blocked".into()
+        }),
+        Err(AppError::EXPORT_BUSY)
+    ));
+    assert!(matches!(
+        service.redact_screenshot(redaction_command(&service, 1)),
+        Err(AppError::EXPORT_BUSY)
+    ));
+    assert!(matches!(
+        service.start_with_capture(target(), before.revision, true, false),
+        Err(AppError::EXPORT_BUSY)
+    ));
+    drop(export);
+    assert_eq!(service.snapshot(), before);
+    service
+        .start_with_capture(target(), before.revision, true, false)
+        .unwrap();
+    assert!(matches!(
+        service.begin_pdf_export(&request),
+        Err(AppError::BUSY)
+    ));
+}
+
+#[test]
+fn save_text_validates_the_entire_batch_before_updating_the_workflow() {
+    use crate::workflow::{InstructionEdit, WorkflowEdit};
+    let (service, fake) = setup();
+    let recorded = completed_draft(&service, &fake);
+    edit(
+        &service,
+        WorkflowEdit::AddManual {
+            instruction: "Original manual".into(),
+        },
+    )
+    .unwrap();
+    let before = service.snapshot();
+    let workflow = service.draft().unwrap().workflow.unwrap();
+    let original = &workflow.steps;
+    let save = |revision, second, instruction: &str| {
+        service.edit_workflow(crate::WorkflowCommand {
+            session_id: recorded.session_id,
+            content_revision: revision,
+            edit: WorkflowEdit::SaveText {
+                title: Some("  Café  ".into()),
+                description: Some("Context".into()),
+                instructions: vec![
+                    InstructionEdit {
+                        step_id: original[0].id,
+                        instruction: "Edited first".into(),
+                    },
+                    InstructionEdit {
+                        step_id: second,
+                        instruction: instruction.into(),
+                    },
+                ],
+            },
+        })
+    };
+    for (step_id, description) in [
+        (original[1].id, " "),
+        (original[0].id, "Duplicate instruction"),
+    ] {
+        assert!(matches!(
+            save(before.content_revision, step_id, description),
+            Err(AppError::INVALID_EDIT)
+        ));
+        assert_eq!(service.snapshot(), before);
+        let unchanged = service.draft().unwrap().workflow.unwrap();
+        assert_eq!(unchanged.title, workflow.title);
+        assert_eq!(unchanged.description, workflow.description);
+        assert_eq!(unchanged.steps[0].instruction, original[0].instruction);
+        assert_eq!(unchanged.steps[1].instruction, original[1].instruction);
+    }
+    assert!(matches!(
+        save(before.content_revision - 1, original[1].id, "Edited second"),
+        Err(AppError::STALE)
+    ));
+    let (snapshot, draft) = save(before.content_revision, original[1].id, "Edited second").unwrap();
+    assert_eq!(snapshot.content_revision, before.content_revision + 1);
+    let updated = draft.unwrap().workflow.unwrap();
+    assert_eq!(updated.title, "Café");
+    assert_eq!(updated.description, "Context");
+    assert_eq!(updated.steps[0].id, original[0].id);
+    assert_eq!(updated.steps[0].instruction, "Edited first");
+    assert_eq!(updated.steps[1].instruction, "Edited second");
+}

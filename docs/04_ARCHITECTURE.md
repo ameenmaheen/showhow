@@ -50,3 +50,11 @@ See the [software design](06_SOFTWARE_DESIGN.md), [IPC specification](07_INTERFA
 ## RED-001 permanent screenshot redaction
 
 React previews a rectangle and invokes a restricted local Tauri command after explicit confirmation. The application schedules blocking work off IPC, the Rust core validates the current editable Idle workflow and prepares the pixel edit, and infrastructure encodes the sanitized PNG thumbnail with the existing image crate. The session coordinator publishes the retained bytes and replacement thumbnail in a single revision-checked update. See [recording and editing sequence](diagrams/sequence/recording-flow.mmd) and [domain models](diagrams/class/domain-models.mmd).
+
+## PDF-001 offline export
+
+The main WebView submits its reviewed identity and content revision. The application requests an explicit destination in the Windows Save As dialog, then revalidates the draft. The core owns eligibility and the read lease. Infrastructure owns A4 layout, font and retained-image embedding, and staged file publication. The worker runs without the coordinator lock while the lease blocks new recording, draft edits and redaction. No destination or screenshot bytes are accepted from the WebView. See the [export sequence](diagrams/sequence/export-flow.mmd).
+
+## PDF-001-FIX workflow text save
+
+Controlled pending text lives above the Home and Recording views. The editor sends a single text-only batch through existing workflow IPC. Core validates the revision, text and step identities before applying any field. PDF export takes only an acknowledged Rust workflow revision after the user saves or discards pending UI edits. See the [export and save sequence](diagrams/sequence/export-flow.mmd).

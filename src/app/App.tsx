@@ -16,6 +16,8 @@ export function App() {
           <button type="button" aria-current={page === 'home' ? 'page' : undefined} onClick={() => setPage('home')}>Home</button>
           <button type="button" aria-current={page === 'recording' ? 'page' : undefined} onClick={() => setPage('recording')}>Recording</button>
         </nav>
+        {page === 'home' && recording.textEditor.hasPendingEdits &&
+          <p role="status">Unsaved changes in Recording</p>}
         {recording.connectionError && <p role="status">Session status unavailable</p>}
         {!recording.connectionError && phase && phase !== 'idle' && <p className="recording-indicator" role="status">Session · {phase}</p>}
       </aside>

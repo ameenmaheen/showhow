@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod foundation;
+mod pdf_export;
 mod recording;
 
 use recording::{
@@ -12,6 +13,7 @@ use std::sync::Arc;
 use tauri::Manager;
 
 use foundation::{AppState, get_app_info, get_platform_capabilities, get_session_state};
+use pdf_export::{ExportState, cancel_pdf_export, export_pdf};
 use showhow_core::AppError;
 use std::process::ExitCode;
 use tauri::{WebviewWindowBuilder, webview::NewWindowResponse};
@@ -22,15 +24,20 @@ fn main() -> ExitCode {
         Ok(app) => {
             let recording = app.state::<AppState>().recording.clone();
             let on_exit = recording.clone();
+            let exports = app.state::<ExportState>().inner().clone();
+            let cancel_exports = exports.clone();
             let code = app.run_return(move |_, event| {
                 if matches!(
                     event,
                     tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
-                ) && let Some(recording) = &on_exit
-                {
-                    recording.request_shutdown();
+                ) {
+                    cancel_exports.shutdown();
+                    if let Some(recording) = &on_exit {
+                        recording.request_shutdown();
+                    }
                 }
             });
+            exports.wait_for_cleanup();
             events.attach(None);
             if let Some(recording) = recording
                 && let Err(error) = recording.shutdown()
@@ -70,6 +77,7 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
 
     let app = tauri::Builder::default()
         .manage(state)
+        .manage(ExportState::default())
         .invoke_handler(tauri::generate_handler![
             get_app_info,
             get_platform_capabilities,
@@ -82,7 +90,9 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
             get_recording_draft,
             edit_workflow,
             get_screenshot_preview,
-            redact_screenshot
+            redact_screenshot,
+            export_pdf,
+            cancel_pdf_export
         ])
         .build(tauri::generate_context!())?;
 

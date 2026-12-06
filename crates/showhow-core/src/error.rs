@@ -7,6 +7,30 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub const EXPORT_BUSY: Self = Self::new(
+        "export_busy",
+        "Finish or cancel the current PDF export first.",
+    );
+    pub const EXPORT_EMPTY: Self =
+        Self::new("export_empty", "Add a workflow step before exporting.");
+    pub const EXPORT_CANCELLED: Self = Self::new("export_cancelled", "PDF export was cancelled.");
+    pub const EXPORT_DIALOG: Self =
+        Self::new("export_dialog", "The PDF save dialog could not open.");
+    pub const EXPORT_EXISTS: Self = Self::new(
+        "export_exists",
+        "This filename already exists. Choose a new PDF filename.",
+    );
+    pub const EXPORT_DESTINATION: Self = Self::new(
+        "export_destination",
+        "Could not safely save the PDF at that location. Choose another folder or filename.",
+    );
+    pub const EXPORT_TEXT: Self = Self::new(
+        "export_text",
+        "The PDF font cannot represent some workflow text. Edit unsupported characters and try again.",
+    );
+    pub const EXPORT_FAILED: Self =
+        Self::new("export_failed", "Could not generate the complete PDF.");
+
     pub const INVALID_REDACTION: Self = Self::new(
         "invalid_redaction",
         "Select a nonempty region inside the screenshot and confirm permanent redaction.",

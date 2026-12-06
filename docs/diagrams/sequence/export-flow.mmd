@@ -1,11 +1,35 @@
 sequenceDiagram
     %% Solid arrows are calls or notifications; dashed arrows show returns or observations.
     participant User
+    participant UI as Workflow editor
+    participant App as Tauri commands
+    participant Dialog as Windows Save As
     participant Core as Workflow service
     participant Infra as Export adapter
-    Note over User,Infra: Planned export flow
-    User->>Core: Request export of reviewed revision
-    Core->>Core: Validate data, image references and destination
-    Core->>Infra: Render PDF or write portable package
-    Infra-->>Core: Result
-    Core-->>User: Completion or structured error
+    opt Text edits pending
+        User->>UI: Save All Changes
+        UI->>App: Send text batch with displayed session and revision
+        App->>Core: Validate every field and step before applying
+        alt Accepted
+            Core-->>UI: One revision update and Saved status
+        else Rejected
+            Core-->>UI: Save failed and keep all pending values
+        end
+    end
+    Note over User,UI: Export stays disabled until pending changes are saved or discarded
+    User->>UI: Export PDF
+    UI->>App: Submit session and reviewed content revision
+    App->>Core: Check complete Idle workflow and revision
+    App->>Dialog: Request new PDF destination
+    Dialog-->>App: Approved file path or cancel
+    App->>Core: Revalidate and acquire bounded read lease
+    Core-->>App: Ordered text and current retained pixels
+    App->>Infra: Render and stage PDF on worker
+    App-->>UI: Per-step progress and saving status
+    opt User cancels before publication
+        UI->>App: Cancel matching export
+        App->>Infra: Cancel cooperatively and clean staging
+    end
+    Infra-->>App: Publish complete file without replacement or return error
+    App->>Core: Release export lease
+    App-->>UI: Saved, cancelled or structured error
