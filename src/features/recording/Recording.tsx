@@ -8,8 +8,9 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
   const { session, draft, targets, selected, select, busy, error, connectionError,
     refresh, start, control, draftReady, confirmation,
     screenshots, changeScreenshots, edit, redact,
-    exportWorkflowPdf, cancelExport, pdfRunning, pdfProgress, pdfCancellable, textEditor } = workspace;
+    exportWorkflowPdf, exportWorkflowPackage, importFromPackage, cancelExport, pdfRunning, pdfProgress, pdfCancellable, textEditor } = workspace;
   const [openImage, setOpenImage] = useState<{ session: number; id: string }>();
+  const [includeScreenshots, setIncludeScreenshots] = useState(true);
   const phase = connectionError ? undefined : session?.state;
   return (
     <main id="recording">
@@ -60,6 +61,18 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
         {connectionError && <p role="alert">Connection interrupted. Retrying. Use F9 to stop an active session.</p>}
       </section>
       <WorkflowLibrary workspace={workspace} />
+      <section className="panel" aria-labelledby="package-heading">
+        <h2 id="package-heading">Portable workflow packages</h2>
+        <p>Packages contain workflow actions and instructions. Review screenshots before sharing.</p>
+        <label><input type="checkbox" checked={includeScreenshots} disabled={busy || confirmation}
+          onChange={(event) => setIncludeScreenshots(event.target.checked)} /> Include screenshots</label>
+        <div className="recording-controls">
+          <button type="button" disabled={busy || confirmation || phase !== 'idle'}
+            onClick={() => void importFromPackage()}>Import .showhow</button>
+          <button type="button" disabled={busy || confirmation || phase !== 'idle' || !draftReady || !draft?.workflow || textEditor.hasPendingEdits}
+            onClick={() => void exportWorkflowPackage(includeScreenshots)}>Export .showhow</button>
+        </div>
+      </section>
       {draft?.workflow ? (
         <WorkflowEditor key={draft.sessionId} sessionId={draft.sessionId} workflow={draft.workflow}
           disabled={busy || phase !== 'idle' || !draftReady || confirmation} previewReady={draftReady} edit={edit} redact={redact}

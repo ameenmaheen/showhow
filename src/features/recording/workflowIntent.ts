@@ -1,4 +1,6 @@
-export type WorkflowIntent = { type: 'close' } | { type: 'open'; id: string } | { type: 'record'; target: string };
+import type { PackageReview } from '../../lib/ipc';
+
+export type WorkflowIntent = { type: 'import'; candidate: PackageReview } | { type: 'close' } | { type: 'open'; id: string } | { type: 'record'; target: string };
 export type WorkflowDecision = 'save' | 'discard' | 'cancel' | 'continue';
 
 export class IntentQueue {

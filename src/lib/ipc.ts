@@ -17,6 +17,20 @@ export function exportPdf(
   return invoke<void>('export_pdf', { request, jobId, progress });
 }
 
+export interface PackageReview { id: number; title: string; stepCount: number; screenshotCount: number }
+
+export function exportPackage(
+  request: { revision: number; contentRevision: number; includeScreenshots: boolean },
+  jobId: number,
+  update: (progress: PdfProgress) => void,
+) {
+  return invoke<void>('export_workflow', { request, jobId, progress: new Channel(update) });
+}
+export const inspectPackage = () => invoke<PackageReview>('import_workflow');
+export const discardPackage = (id: number) => invoke<void>('discard_package_review', { id });
+export const applyPackage = (id: number, revision: number, discard: boolean) =>
+  invoke<PersistenceStatus>('apply_package_review', { id, revision, discard });
+
 export const cancelPdfExport = (jobId: number) =>
   invoke<boolean>('cancel_pdf_export', { jobId });
 

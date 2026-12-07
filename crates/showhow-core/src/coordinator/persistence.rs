@@ -88,6 +88,7 @@ impl SessionCoordinator {
         &self,
         content_revision: u64,
         edit: Option<crate::WorkflowEdit>,
+        include_images: bool,
     ) -> Result<StagedSave, AppError> {
         if self.snapshot.content_revision != content_revision {
             return Err(AppError::STALE);
@@ -112,9 +113,10 @@ impl SessionCoordinator {
             .steps
             .iter()
             .map(|step| {
-                let image = if let Some(CaptureState::Captured {
-                    image_id, asset, ..
-                }) = &step.capture
+                let image = if include_images
+                    && let Some(CaptureState::Captured {
+                        image_id, asset, ..
+                    }) = &step.capture
                 {
                     let found = self.images.get(image_id).ok_or(AppError::STORE_INVALID)?;
                     bytes += found.asset.rgba.len();
@@ -176,11 +178,14 @@ impl SessionCoordinator {
 
     pub(crate) fn restore_workflow(
         &mut self,
-        stored: StoredVersion,
+        stored: Option<StoredVersion>,
         data: WorkflowData<EncodedPreview>,
     ) -> Result<(), AppError> {
         data.validate()?;
-        if !(1..=MAX_WIRE_ID).contains(&stored.revision) {
+        if stored
+            .as_ref()
+            .is_some_and(|stored| !(1..=MAX_WIRE_ID).contains(&stored.revision))
+        {
             return Err(AppError::STORE_INVALID);
         }
         let session = self.runtime_session(self.snapshot.revision + 1);
@@ -253,7 +258,13 @@ impl SessionCoordinator {
                 steps,
             }),
         });
-        self.mark_saved(stored);
+        if let Some(stored) = stored {
+            self.mark_saved(stored);
+        } else {
+            self.stored = None;
+            self.saved_pixels_changed = false;
+            self.snapshot.revision += 1;
+        }
         Ok(())
     }
 }

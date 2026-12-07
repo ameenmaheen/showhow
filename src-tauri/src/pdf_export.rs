@@ -23,9 +23,15 @@ pub struct ExportState {
     inner: Arc<(Mutex<Jobs>, Condvar)>,
 }
 
-struct Registration {
+pub(crate) struct Registration {
     state: ExportState,
     job: Arc<Job>,
+}
+
+impl Registration {
+    pub(crate) fn control(&self) -> &ExportControl {
+        &self.job.control
+    }
 }
 
 impl Drop for Registration {
@@ -39,7 +45,7 @@ impl Drop for Registration {
 }
 
 impl ExportState {
-    fn register(&self, id: u32) -> Result<Registration, AppError> {
+    pub(crate) fn register(&self, id: u32) -> Result<Registration, AppError> {
         let mut jobs = self.inner.0.lock().map_err(|_| AppError::INTERNAL)?;
         if jobs.closing {
             return Err(AppError::EXPORT_CANCELLED);
@@ -112,7 +118,7 @@ pub async fn export_pdf(
     let owner = window.clone();
     window
         .run_on_main_thread(move || {
-            let _ = send.send(save_dialog(&owner));
+            let _ = send.send(file_dialog(&owner, FileDialog::SavePdf));
         })
         .map_err(|_| AppError::EXPORT_DIALOG)?;
 
@@ -153,22 +159,52 @@ pub fn cancel_pdf_export(exports: State<'_, ExportState>, job_id: u32) -> Result
     exports.cancel(job_id)
 }
 
+pub(crate) enum FileDialog {
+    SavePdf,
+    SavePackage,
+    OpenPackage,
+}
+
 #[cfg(windows)]
-fn save_dialog(owner: &WebviewWindow) -> Result<PathBuf, AppError> {
+pub(crate) fn file_dialog(owner: &WebviewWindow, kind: FileDialog) -> Result<PathBuf, AppError> {
     use std::os::windows::ffi::OsStringExt;
     use windows_sys::Win32::UI::Controls::Dialogs::{
-        CommDlgExtendedError, GetSaveFileNameW, OFN_DONTADDTORECENT, OFN_EXPLORER, OFN_NOCHANGEDIR,
-        OFN_NOREADONLYRETURN, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+        CommDlgExtendedError, GetOpenFileNameW, GetSaveFileNameW, OFN_DONTADDTORECENT,
+        OFN_EXPLORER, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_NOREADONLYRETURN, OFN_PATHMUSTEXIST,
+        OPENFILENAMEW,
     };
 
     let hwnd = owner.hwnd().map_err(|_| AppError::EXPORT_DIALOG)?;
     let mut buffer = vec![0u16; 32_768];
-    for (cell, letter) in buffer.iter_mut().zip("ShowHow guide.pdf".encode_utf16()) {
+    let (filename, filter, extension, title, open) = match kind {
+        FileDialog::SavePdf => (
+            "ShowHow guide.pdf",
+            "PDF files\0*.pdf\0\0",
+            "pdf\0",
+            "Save ShowHow PDF to a new file\0",
+            false,
+        ),
+        FileDialog::SavePackage => (
+            "ShowHow workflow.showhow",
+            "ShowHow files\0*.showhow\0\0",
+            "showhow\0",
+            "Save ShowHow package to a new file\0",
+            false,
+        ),
+        FileDialog::OpenPackage => (
+            "",
+            "ShowHow files\0*.showhow\0\0",
+            "showhow\0",
+            "Open ShowHow package\0",
+            true,
+        ),
+    };
+    for (cell, letter) in buffer.iter_mut().zip(filename.encode_utf16()) {
         *cell = letter;
     }
-    let filter: Vec<_> = "PDF files\0*.pdf\0\0".encode_utf16().collect();
-    let extension: Vec<_> = "pdf\0".encode_utf16().collect();
-    let title: Vec<_> = "Save ShowHow PDF to a new file\0".encode_utf16().collect();
+    let filter: Vec<_> = filter.encode_utf16().collect();
+    let extension: Vec<_> = extension.encode_utf16().collect();
+    let title: Vec<_> = title.encode_utf16().collect();
     let mut options = OPENFILENAMEW {
         lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
         hwndOwner: hwnd.0,
@@ -181,12 +217,23 @@ fn save_dialog(owner: &WebviewWindow) -> Result<PathBuf, AppError> {
             | OFN_PATHMUSTEXIST
             | OFN_DONTADDTORECENT
             | OFN_NOCHANGEDIR
-            | OFN_NOREADONLYRETURN,
+            | if open {
+                OFN_FILEMUSTEXIST
+            } else {
+                OFN_NOREADONLYRETURN
+            },
         ..Default::default()
     };
     // The call runs on the owner UI thread. All input UTF-16 strings are
     // terminated and remain live, and the writable buffer has nMaxFile cells.
-    if unsafe { GetSaveFileNameW(&mut options) } == 0 {
+    if unsafe {
+        if open {
+            GetOpenFileNameW(&mut options)
+        } else {
+            GetSaveFileNameW(&mut options)
+        }
+    } == 0
+    {
         // The error belongs to this thread's immediately preceding dialog call.
         return Err(if unsafe { CommDlgExtendedError() } == 0 {
             AppError::EXPORT_CANCELLED
@@ -202,7 +249,7 @@ fn save_dialog(owner: &WebviewWindow) -> Result<PathBuf, AppError> {
 }
 
 #[cfg(not(windows))]
-fn save_dialog(_: &WebviewWindow) -> Result<PathBuf, AppError> {
+pub(crate) fn file_dialog(_: &WebviewWindow, _: FileDialog) -> Result<PathBuf, AppError> {
     Err(AppError::UNSUPPORTED)
 }
 

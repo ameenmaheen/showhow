@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   getPersistenceStatus, listWorkflows, saveWorkflow, loadWorkflow, onWindowCloseRequest, resolveWindowClose, requestConfirmationAttention,
+  applyPackage, discardPackage, inspectPackage, exportPackage,
   cancelPdfExport, exportPdf, discoverRecordingTargets, editWorkflow, getRecordingDraft, getSessionState, onRecordingChange,
   pauseRecording, redactScreenshot, resumeRecording, startRecording, stopRecording,
 } from '../../lib/ipc';
@@ -185,6 +186,26 @@ export function useRecording() {
     return requestIntent({ type: 'open', id });
   }
 
+  function importFromPackage() {
+    if (intents.current.current) return;
+    return request(async () => {
+      try {
+        const candidate = await inspectPackage();
+        try {
+          const status = await getPersistenceStatus();
+          setPersistence(status);
+          if (intents.current.offer({ type: 'import', candidate })) showConfirmation(status);
+          else await discardPackage(candidate.id);
+        } catch (failure) {
+          await discardPackage(candidate.id);
+          throw failure;
+        }
+      } catch (failure) {
+        if (!(typeof failure === 'object' && failure !== null && 'code' in failure && failure.code === 'export_cancelled')) throw failure;
+      }
+    });
+  }
+
   function requestIntent(next: WorkflowIntent) {
     if (intents.current.current) return;
     return request(async () => {
@@ -201,8 +222,10 @@ export function useRecording() {
   async function performIntent(next: WorkflowIntent, status: PersistenceStatus, discard: boolean) {
     if (next.type === 'close') {
       await resolveWindowClose(status.revision, discard ? 'discard' : 'close');
-    } else if (next.type === 'open') {
-      setPersistence(await loadWorkflow(next.id, status.revision, discard));
+    } else if (next.type === 'open' || next.type === 'import') {
+      setPersistence(await (next.type === 'open'
+        ? loadWorkflow(next.id, status.revision, discard)
+        : applyPackage(next.candidate.id, status.revision, discard)));
       discardAttempt.current = undefined;
       clearPendingText();
       try {
@@ -231,7 +254,10 @@ export function useRecording() {
       setIntentProgress(decision === 'save' ? 'Saving workflow…' : decision === 'cancel' ? 'Cancelling…' : 'Checking current work…');
       try {
         await runWorkflowDecision(decision, {
-          cancel: async () => { if (next.type === 'close') await resolveWindowClose(0, 'cancel'); },
+          cancel: async () => {
+            if (next.type === 'close') await resolveWindowClose(0, 'cancel');
+            if (next.type === 'import') await discardPackage(next.candidate.id);
+          },
           validate: async () => {
             const status = await getPersistenceStatus();
             setPersistence(status);
@@ -246,7 +272,7 @@ export function useRecording() {
           },
           save: async (status) => persistCurrent(status.revision),
           perform: async (status, discard) => {
-            setIntentProgress(next.type === 'record' ? 'Starting recording…' : next.type === 'open' ? 'Opening workflow…' : 'Closing ShowHow…');
+            setIntentProgress(next.type === 'record' ? 'Starting recording…' : (next.type === 'open' || next.type === 'import') ? 'Opening workflow…' : 'Closing ShowHow…');
             await performIntent(next, status, discard);
           },
         });
@@ -395,31 +421,39 @@ export function useRecording() {
     return changeDraft((version) => redactScreenshot({ ...version, stepId, imageId, selection, confirmed: true }));
   }
 
-  function exportWorkflowPdf() {
+  function exportWorkflowPdf() { return runExport(); }
+
+  function exportWorkflowPackage(includeScreenshots: boolean) { return runExport(includeScreenshots); }
+
+  function runExport(includeScreenshots?: boolean) {
+    const format = includeScreenshots === undefined ? 'PDF' : 'package';
     if (hasPendingEdits) {
       setError('Save or discard your pending edits before exporting.');
       return;
     }
-    if (requesting.current || !draftReady || session?.state !== 'idle' || !review?.draft?.workflow?.steps.length) return;
+    if (requesting.current || !draftReady || session?.state !== 'idle' || !review?.draft?.workflow ||
+        (includeScreenshots === undefined && !review.draft.workflow.steps.length)) return;
     const version = { sessionId: review.draft.sessionId, contentRevision: review.contentRevision };
     const id = ++pdfJob.current;
     return request(async () => {
       pdfCancelRequested.current = false;
       setPdfRunning(true);
       setPdfCancellable(false);
-      setPdfProgress('Choose a new PDF filename in the save dialog.');
+      setPdfProgress(`Choose a new ${format} filename in the save dialog.`);
       try {
-        await exportPdf(version, id, (progress) => {
+        const update: Parameters<typeof exportPdf>[2] = (progress) => {
           if (pdfJob.current !== id || pdfCancelRequested.current) return;
           setPdfCancellable(true);
           setPdfProgress(progress.stage === 'render'
             ? `Preparing PDF · ${progress.completed} of ${progress.total} steps`
-            : 'Saving PDF…');
-        });
-        setPdfProgress('PDF saved.');
+            : `Saving ${format}…`);
+        };
+        if (includeScreenshots === undefined) await exportPdf(version, id, update);
+        else await exportPackage({ revision: review.revision, contentRevision: version.contentRevision, includeScreenshots }, id, update);
+        setPdfProgress(`${format === 'PDF' ? 'PDF' : 'Workflow package'} saved.`);
       } catch (failure) {
         if (typeof failure === 'object' && failure !== null && 'code' in failure && failure.code === 'export_cancelled') {
-          setPdfProgress('PDF export cancelled.');
+          setPdfProgress('Export cancelled.');
         } else {
           setPdfProgress('');
           throw failure;
@@ -439,7 +473,7 @@ export function useRecording() {
     try {
       const cancelled = await cancelPdfExport(id);
       if (pdfJob.current === id) {
-        setPdfProgress(cancelled ? 'Cancelling PDF export…' : 'Finishing PDF export…');
+        setPdfProgress(cancelled ? 'Cancelling export…' : 'Finishing export…');
       }
     } catch (failure) {
       if (pdfJob.current === id) {
@@ -455,7 +489,7 @@ export function useRecording() {
   return {
     session, draft: activeReview && draft?.sessionId !== session.sessionId ? null : draft, draftReady,
     targets, selected, select: choose, busy, error, connectionError, refresh, start, control, edit, redact,
-    exportWorkflowPdf, cancelExport, pdfRunning, pdfProgress, pdfCancellable,
+    exportWorkflowPdf, exportWorkflowPackage, importFromPackage, cancelExport, pdfRunning, pdfProgress, pdfCancellable,
     textEditor: { pendingText, saveStatus, saveAll, updateText, discardText, manualText, setManualText, hasPendingEdits },
     confirmation, intent, intentStatus, intentProgress, resolveIntent, persistence, library, saveToLibrary, openFromLibrary, refreshLibrary,
     screenshots, changeScreenshots: setScreenshots,

@@ -354,3 +354,68 @@ fn replacement_startup_cancellation_preserves_saved_workflow_and_success_collect
     assert!(service.persistence_status().dirty);
     assert!(service.persistence_status().stored.is_none());
 }
+
+#[test]
+fn package_import_checks_revision_and_dirty_state_and_never_starts_input() {
+    let (service, fake) = setup();
+    let recorded = completed_draft(&service, &fake);
+    let repository = Repository {
+        stored: Mutex::new(None),
+        on_save: &|| Ok(()),
+        fail_load: AtomicBool::new(false),
+    };
+    let status = service.persistence_status();
+    let saved = service
+        .save_workflow(&repository, status.revision, status.content_revision, None)
+        .unwrap();
+    let version = saved.stored.as_ref().unwrap();
+    let (_, package) = repository.load(&version.id).unwrap();
+    assert!(matches!(
+        service.export_package(saved.revision - 1, saved.content_revision, true, |_| Ok(())),
+        Err(AppError::STALE)
+    ));
+    assert_eq!(
+        service.export_package(saved.revision, saved.content_revision, false, |data| {
+            assert!(data.steps.iter().all(|step| step.image.is_none()));
+            Ok(data.steps.len())
+        }),
+        Ok(1)
+    );
+    edit(
+        &service,
+        crate::workflow::WorkflowEdit::AddManual {
+            instruction: "Unsaved".into(),
+        },
+    )
+    .unwrap();
+    let dirty = service.persistence_status();
+    assert!(matches!(
+        service.import_package(saved.revision, true, package.clone()),
+        Err(AppError::STALE)
+    ));
+    assert!(matches!(
+        service.import_package(dirty.revision, false, package.clone()),
+        Err(AppError::STORE_DIRTY)
+    ));
+    assert_eq!(service.draft().unwrap().session_id, recorded.session_id);
+    assert_eq!(service.draft().unwrap().workflow.unwrap().steps.len(), 2);
+    let mut invalid = package.clone();
+    invalid.next_step_id = 0;
+    assert!(matches!(
+        service.import_package(dirty.revision, true, invalid),
+        Err(AppError::STORE_INVALID)
+    ));
+    assert_eq!(service.draft().unwrap().session_id, recorded.session_id);
+    let imported = service
+        .import_package(dirty.revision, true, package)
+        .unwrap();
+    assert_eq!(imported.state, SessionState::Idle);
+    assert!(imported.dirty && imported.stored.is_none());
+    let current = service.draft().unwrap();
+    assert_ne!(current.session_id, recorded.session_id);
+    assert!(current.actions.is_empty());
+    assert_eq!(current.workflow.unwrap().steps.len(), 1);
+    assert!(!fake.opened.load(Ordering::Acquire));
+    assert!(!fake.leased.load(Ordering::Acquire));
+    assert_eq!(repository.load(&version.id).unwrap().0, *version);
+}

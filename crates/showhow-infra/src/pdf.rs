@@ -301,6 +301,15 @@ impl Drop for TemporaryPdf {
 }
 
 pub fn save_pdf(destination: &Path, pdf: &[u8], control: &ExportControl) -> Result<(), AppError> {
+    publish_new_file(destination, pdf, "pdf", control)
+}
+
+pub(crate) fn publish_new_file(
+    destination: &Path,
+    bytes: &[u8],
+    extension: &str,
+    control: &ExportControl,
+) -> Result<(), AppError> {
     control.check()?;
     let parent = destination
         .parent()
@@ -308,7 +317,7 @@ pub fn save_pdf(destination: &Path, pdf: &[u8], control: &ExportControl) -> Resu
         .ok_or(AppError::EXPORT_DESTINATION)?;
     if !destination
         .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
+        .is_some_and(|value| value.eq_ignore_ascii_case(extension))
         || destination
             .file_name()
             .is_none_or(|name| name.to_string_lossy().contains(':'))
@@ -321,7 +330,7 @@ pub fn save_pdf(destination: &Path, pdf: &[u8], control: &ExportControl) -> Resu
     let (temporary, mut file) =
         TemporaryPdf::create(parent).map_err(|_| AppError::EXPORT_DESTINATION)?;
     let written = (|| {
-        for chunk in pdf.chunks(256 * 1024) {
+        for chunk in bytes.chunks(256 * 1024) {
             control.check()?;
             file.write_all(chunk)
                 .map_err(|_| AppError::EXPORT_DESTINATION)?;

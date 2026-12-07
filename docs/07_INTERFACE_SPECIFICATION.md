@@ -34,8 +34,6 @@ The names and payload outlines below describe future work. IDs are opaque, paths
 | Planned commands | Contract outline |
 | --- | --- |
 | `redact_screenshot` | Validate workflow revision, screenshot ID and image-space rectangles; cover the full selected regions |
-| `export_pdf`, `export_workflow` | Use reviewed workflow revision and approved destination; return a cancellable operation reference |
-| `import_workflow` | Validate an untrusted package from an approved source; return reviewable metadata and steps |
 | `prepare_replay`, `approve_replay`, `approve_replay_step` | Preview validated actions and target; bind explicit session and individual approvals to their plan and revision |
 | `pause_replay`, `resume_replay`, `cancel_replay` | Use current session identity and revision; resume only after revalidation; cancellation is cooperative |
 
@@ -79,3 +77,12 @@ The existing `edit_workflow` command accepts `edit: { type: "saveText", title?, 
 - Session snapshots include startupFailed on an attempt failure before the replacement draft activates. Completed workflow reviews retain the accepted actions even when the Idle live count resets.
 
 These commands are local-only and accept no filesystem paths.
+
+## PKG-001 local IPC
+
+- export_workflow accepts revision, contentRevision and includeScreenshots plus a job ID and progress channel. The native Save dialog selects the path. The existing cancel_pdf_export job command also cancels package exports.
+- import_workflow opens a native file picker and returns an opaque review ID, title, stepCount and screenshotCount for a validated candidate.
+- discard_package_review drops only the matching review ID.
+- apply_package_review accepts the matching ID, current runtime revision and explicit discard flag. A dirty draft requires Save or Discard through the existing modal. The result is an independent unsaved workflow.
+
+These commands accept no renderer-supplied file paths or replay authority.

@@ -19,6 +19,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "save_workflow",
         "resolve_window_close",
         "request_confirmation_attention",
+        "export_workflow",
+        "import_workflow",
+        "discard_package_review",
+        "apply_package_review",
         "cancel_pdf_export",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))?;

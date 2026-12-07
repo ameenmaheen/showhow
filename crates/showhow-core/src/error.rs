@@ -7,6 +7,21 @@ pub struct AppError {
 }
 
 impl AppError {
+    pub const PACKAGE_INVALID: Self = Self::new(
+        "package_invalid",
+        "The .showhow package is malformed or exceeds its limits.",
+    );
+    pub const PACKAGE_VERSION: Self = Self::new(
+        "package_version",
+        "This .showhow package version is unsupported.",
+    );
+    pub const PACKAGE_IO: Self =
+        Self::new("package_io", "Could not read or write the .showhow file.");
+    pub const PACKAGE_CANDIDATE: Self = Self::new(
+        "package_candidate",
+        "The package review expired. Open the file again.",
+    );
+
     pub const STORE_INVALID: Self = Self::new(
         "store_invalid",
         "The saved workflow is corrupt or exceeds a storage limit.",

@@ -1,7 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod foundation;
+mod package;
 mod pdf_export;
+use package::{
+    Packages, apply_package_review, discard_package_review, export_workflow, import_workflow,
+};
 mod persistence;
 use persistence::{
     CloseGate, Library, get_persistence_status, list_workflows, load_workflow,
@@ -84,6 +88,7 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
 
     let app = tauri::Builder::default()
         .manage(state)
+        .manage(Packages::default())
         .manage(CloseGate::default())
         .setup(|app| {
             let repository = app.path().app_local_data_dir().ok().map(|root| {
@@ -120,7 +125,11 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
             load_workflow,
             save_workflow,
             resolve_window_close,
-            request_confirmation_attention
+            request_confirmation_attention,
+            export_workflow,
+            import_workflow,
+            discard_package_review,
+            apply_package_review
         ])
         .build(tauri::generate_context!())?;
 

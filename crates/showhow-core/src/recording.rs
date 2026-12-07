@@ -106,9 +106,39 @@ impl RecordingService {
         let coordinator = &self.shared.coordinator;
         lock(coordinator).begin_persistence(revision, false, false)?;
         let lease = PersistenceLease(coordinator);
-        let staged = lock(coordinator).save_snapshot(content_revision, edit)?;
+        let staged = lock(coordinator).save_snapshot(content_revision, edit, true)?;
         let saved = repository.save(staged.previous.as_ref(), staged.data)?;
         lock(coordinator).publish_saved(saved, staged.workflow);
+        drop(lease);
+        Ok(self.persistence_status())
+    }
+
+    pub fn export_package<T>(
+        &self,
+        revision: u64,
+        content_revision: u64,
+        include_images: bool,
+        write: impl FnOnce(crate::WorkflowData<crate::ScreenshotAsset>) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let coordinator = &self.shared.coordinator;
+        lock(coordinator).begin_persistence(revision, false, false)?;
+        let _lease = PersistenceLease(coordinator);
+        let data = lock(coordinator)
+            .save_snapshot(content_revision, None, include_images)?
+            .data;
+        write(data)
+    }
+
+    pub fn import_package(
+        &self,
+        revision: u64,
+        discard: bool,
+        data: crate::WorkflowData<crate::EncodedPreview>,
+    ) -> Result<crate::PersistenceStatus, AppError> {
+        let coordinator = &self.shared.coordinator;
+        lock(coordinator).begin_persistence(revision, true, discard)?;
+        let lease = PersistenceLease(coordinator);
+        lock(coordinator).restore_workflow(None, data)?;
         drop(lease);
         Ok(self.persistence_status())
     }
@@ -127,7 +157,7 @@ impl RecordingService {
         if &version.id != id {
             return Err(AppError::STORE_INVALID);
         }
-        lock(coordinator).restore_workflow(version, snapshot)?;
+        lock(coordinator).restore_workflow(Some(version), snapshot)?;
         drop(lease);
         Ok(self.persistence_status())
     }

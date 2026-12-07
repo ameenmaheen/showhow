@@ -4,16 +4,32 @@
 
 - Record independent source review and desktop results separately from automation. After closure, verify that accepted main and annotated milestone tags match origin GitHub refs. Record the synchronization result.
 
+## PKG-001 portable workflow packages — complete
+
+- Implemented versioned .showhow import and export with optional screenshots on `feature/portable-workflow-packages`. Import validates a candidate in memory and requires review before replacing the draft. Independent source review passed. The user confirmed that all 10 Windows 11 desktop scenarios passed. The milestone closes under `milestone/pkg-001-portable-workflow-packages`. [Implementation report](reports/PKG-001_IMPLEMENTATION_REPORT.md)
+
 ## PST-001 workflow persistence — complete
 
 - Implemented the app-managed workflow library on `feature/workflow-persistence` from `milestone/pdf-001-pdf-export`. The library writes one current versioned record per workflow and restores it with fresh runtime identities. Independent review passed seven of eight persistence decisions and identified unsaved-work protection defects. PST-001-FIX uses authoritative dirty state for recording replacement, binds deferred discard to the acknowledged recording attempt, and clarifies the screenshot notice. Windows desktop Batch A passed. Batch B exposed recording and confirmation problems. PST-001-FIX2 adds a revision-bound modal, queues overlapping native close, preserves pending edits on failed save, and distinguishes startup from the final action count. The final independent source review passed. The user confirmed eight Windows 11 checks passed across FIX and FIX2. T07 accepts Continue/Cancel when closing a clean workflow. The milestone closes under `milestone/pst-001-workflow-persistence`. [Implementation report](reports/PST-001_IMPLEMENTATION_REPORT.md) · [First correction](reports/PST-001-FIX_IMPLEMENTATION_REPORT.md) · [Batch B correction](reports/PST-001-FIX2_IMPLEMENTATION_REPORT.md)
 
-## UX-001 backlog
+## CAP-001 correction backlog
 
-- Add a persistent toolbar with accessible major actions.
-- Standardize modal confirmations and error handling.
+- High priority: investigate and fix screenshot rejection when the native recording status indicator overlaps the target window. Preserve foreground, target and capture isolation checks.
+
+## UX-001 required redesign
+
+- Separate Home, Record, Editor, Library, Replay and Settings.
+- Provide persistent navigation and a fixed operation toolbar with accessible major actions.
+- Make the step list and selected-step editor independently scrollable.
+- Navigate automatically to Editor after recording.
+- Use modal errors and confirmations with window attention handling.
+- Show a persistent dirty-state indication.
 - Remove the redundant clean-workflow exit confirmation.
-- Improve editor interaction and scrolling.
+- Required: automatically show colored click indicators in screenshot previews and PDF exports. Keep indicators non-destructive, accurately mapped across DPI and resizing, toggleable, and compatible with permanent redaction.
+
+## RPL-002 backlog
+
+- High priority: offline OCR, Windows UI Automation, image matching, and adaptive replay.
 
 ## PDF-001 offline workflow export — complete
 

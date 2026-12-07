@@ -1,0 +1,24 @@
+classDiagram
+    class PortableManifest {
+        schemaVersion
+        workflow
+    }
+    class WorkflowData {
+        title
+        description
+        nextStepId
+        steps
+    }
+    class PortableImage {
+        entry
+        metadata
+    }
+    class StoredStep {
+        stable step ID
+        recorded action or manual
+        optional image
+    }
+    PortableManifest *-- WorkflowData
+    WorkflowData *-- StoredStep
+    StoredStep --> PortableImage : references current screenshot
+    note for PortableManifest "Independent of local stored workflow IDs and revisions"

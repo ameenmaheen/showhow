@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { IntentQueue, runWorkflowDecision } from '../src/features/recording/workflowIntent.ts';
 
-for (const type of ['record', 'open', 'close']) {
+for (const type of ['record', 'open', 'import', 'close']) {
   test(`${type} validates once and routes Save, Discard and Cancel`, async () => {
     for (const [decision, expected] of [
       ['save', ['validate', 'save', [type, 6, false]]],

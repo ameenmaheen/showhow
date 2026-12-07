@@ -94,6 +94,7 @@ pub struct ScreenshotFrame {
     pub dpi: u32,
 }
 
+#[derive(Clone)]
 pub struct EncodedPreview {
     pub asset: ScreenshotAsset,
     pub bytes: Vec<u8>,

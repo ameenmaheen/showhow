@@ -1,0 +1,22 @@
+sequenceDiagram
+    participant User
+    participant UI as Recording workspace
+    participant App as Local IPC and native dialogs
+    participant Core as Session coordinator
+    participant ZIP as Package adapter
+    User->>UI: Export with screenshot choice
+    UI->>App: Export current revisions
+    App->>Core: Reserve matching Idle workflow
+    Core-->>ZIP: Copy reviewed actions and optional retained pixels
+    ZIP-->>App: Stage, check cancellation, publish without overwrite
+    User->>UI: Choose .showhow file
+    UI->>App: Inspect selected file
+    App->>ZIP: Validate bounded archive in memory
+    ZIP-->>App: Validated candidate
+    App-->>UI: Title and counts only
+    alt User confirms after resolving unsaved work
+        UI->>Core: Apply candidate against current revision
+        Core-->>UI: Independent unsaved workflow
+    else Cancel
+        UI->>App: Drop review candidate
+    end

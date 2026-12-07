@@ -255,7 +255,9 @@ mod redacted_preview_tests {
     }
 }
 
+mod package;
 mod pdf;
+pub use package::{export_package, read_package};
 mod workflow_store;
 pub use pdf::{render_pdf, save_pdf};
 pub use workflow_store::FileWorkflowRepository;

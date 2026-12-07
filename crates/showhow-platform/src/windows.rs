@@ -13,6 +13,7 @@ impl PlatformInfo for WindowsPlatform {
             screenshot_capture: CapabilityStatus::Available,
             redaction: CapabilityStatus::Available,
             pdf_export: CapabilityStatus::Available,
+            workflow_import: CapabilityStatus::Available,
             ..super::capability_report(CapabilityStatus::NotImplemented)
         }
     }

@@ -353,7 +353,7 @@ fn publication_error(error: std::io::Error) -> AppError {
     }
 }
 
-fn checked_image_bytes(m: AssetMetadata) -> Result<usize, AppError> {
+pub(crate) fn checked_image_bytes(m: AssetMetadata) -> Result<usize, AppError> {
     if !(1..=MAX_ASSET_WIDTH).contains(&m.width)
         || !(1..=MAX_ASSET_HEIGHT).contains(&m.height)
         || !(m.width..=MAX_FRAME_SIDE).contains(&m.source_width)

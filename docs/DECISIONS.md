@@ -120,3 +120,7 @@ Use one atomic, text-only edit on the current backend revision. Keep controlled 
 | PST-D08 | Separate persistence and portable package formats | Library JSON is private application storage. Portable .showhow packaging remains deferred. |
 
 ADR-001 through ADR-027 remain in force.
+
+## PKG-001 approved package decisions
+
+Use a ZIP with Stored entries, a separate versioned manifest and optional lossless PNG files. Export snapshots the revision and current sanitized retained assets, and reuses the staged no-overwrite publication path. A validated in-memory candidate requires confirmation and unsaved-work protection before opening as a new unsaved workflow. Import grants no replay authorization. ADR-001 through ADR-027 and PST-D08 remain in force.

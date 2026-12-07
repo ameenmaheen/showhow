@@ -44,11 +44,8 @@ mod tests {
         assert_eq!(capabilities.screenshot_capture, CapabilityStatus::Available);
         assert_eq!(capabilities.redaction, CapabilityStatus::Available);
         assert_eq!(capabilities.pdf_export, CapabilityStatus::Available);
-        assert!(
-            [capabilities.replay, capabilities.workflow_import,]
-                .iter()
-                .all(|status| *status == CapabilityStatus::NotImplemented)
-        );
+        assert_eq!(capabilities.replay, CapabilityStatus::NotImplemented);
+        assert_eq!(capabilities.workflow_import, CapabilityStatus::Available);
     }
 
     #[test]

@@ -43,7 +43,7 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
       </div>
       <div className="recording-controls">
         <button type="button" disabled={structureDisabled || !workflow.steps.length} onClick={exportPdf}>Export PDF</button>
-        {pdfRunning && <button type="button" disabled={!pdfCancellable} onClick={cancelExport}>Cancel PDF export</button>}
+        {pdfRunning && <button type="button" disabled={!pdfCancellable} onClick={cancelExport}>Cancel export</button>}
       </div>
       <p>Save or discard pending text edits and add or clear any new manual step before exporting. Review screenshots for sensitive information.</p>
       {pdfProgress && <p role="status">{pdfProgress}</p>}

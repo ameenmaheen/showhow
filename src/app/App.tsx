@@ -27,10 +27,12 @@ export function App() {
       </aside>
       <div>
         {confirmation && <ConfirmationDialog
-          title={confirmation.type === 'close' ? 'Close ShowHow' : confirmation.type === 'open' ? 'Open another workflow' : 'Start a new recording'}
+          title={confirmation.type === 'close' ? 'Close ShowHow' : confirmation.type === 'open' ? 'Open another workflow' : confirmation.type === 'import' ? 'Review workflow package' : 'Start a new recording'}
           busy={recording.busy} ready={!!status} dirty={dirty} canSave={!!status?.canSave}
           progress={recording.intentProgress ?? (!status && !recording.error ? 'Checking current work…' : undefined)}
           error={recording.error} onDecision={(decision) => void recording.resolveIntent(decision)}>
+          {confirmation.type === 'import' && <p><strong>{confirmation.candidate.title}</strong><br />
+            {confirmation.candidate.stepCount} steps · {confirmation.candidate.screenshotCount} screenshots. Opens as an unsaved workflow.</p>}
           <p>{dirty ? 'Save or discard your current work before continuing.' : 'Continue with this action?'}</p>
           {dirty && status && !status.canSave && <p>Save is available after a recording completes.</p>}
           {status?.previousPixelsMayBeSensitive &&

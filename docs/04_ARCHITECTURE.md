@@ -62,3 +62,7 @@ Controlled pending text lives above the Home and Recording views. The editor sen
 ## PST-001 workflow library
 
 Tauri injects its local app data workflows directory into the infrastructure repository. Core defines the repository port, stored workflow DTOs, revision and dirty policy, and a coordinator reservation. Save snapshots current retained assets under the reservation. Load validates a complete record before replacing the active workflow. Filesystem work runs on a blocking worker outside the coordinator lock. See [persistence flow](diagrams/sequence/workflow-persistence.mmd).
+
+## PKG-001 portable workflow boundary
+
+Core owns the portable manifest and workflow rules. Infrastructure validates and reads the Stored ZIP and PNG entries without filesystem extraction. Tauri owns the file dialogs and one bounded candidate. React presents the candidate and uses the existing dirty-work confirmation flow. [Package sequence](diagrams/sequence/portable-package.mmd)

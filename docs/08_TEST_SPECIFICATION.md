@@ -76,3 +76,9 @@ Independent source review passed. The user confirmed the following Windows 11 de
 | T07 Corruption isolation and graceful shutdown | FIX2 | PASS |
 
 T07 accepts Continue/Cancel for clean-workflow close. Removing that confirmation is deferred to UX-001.
+
+## PKG-001 verification
+
+Test both export modes, exact sanitized RGBA round-trip, exclusion of removed assets, bounded input, corrupt ZIP rejection, checksum and metadata mismatches, unsupported versions or actions, invalid references, cancelled review, stale revisions, dirty-work protection, and destination collisions. The import regression checks that no input adapter or recording lease activates. [Windows desktop procedure](reports/PKG-001_IMPLEMENTATION_REPORT.md)
+
+Independent source review passed. The user confirmed all 10 Windows 11 desktop acceptance scenarios passed. The separately reported CAP-001 indicator overlap is a high-priority correction. Retest indicator overlap and target isolation together when that correction is implemented.
