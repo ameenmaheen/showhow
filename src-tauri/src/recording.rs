@@ -193,6 +193,18 @@ mod tests {
     }
 
     #[test]
+    fn capture_diagnostic_serializes_only_a_bounded_reason() -> serde_json::Result<()> {
+        let skipped = showhow_core::CaptureState::Skipped {
+            reason: showhow_core::CaptureFailure::XcapBounds,
+        };
+        assert_eq!(
+            to_value(skipped)?,
+            json!({ "status": "skipped", "reason": "xcapBounds" })
+        );
+        Ok(())
+    }
+
+    #[test]
     fn capture_metadata_wire_exposes_opaque_id_without_pixels() -> serde_json::Result<()> {
         let state = showhow_core::CaptureState::Captured {
             image_id: "opaque".into(),

@@ -204,7 +204,7 @@ impl InputListener for Listener {
         action: Action,
     ) -> Result<Box<dyn showhow_core::ScreenshotCapture>, showhow_core::CaptureFailure> {
         self.validate_target()
-            .map_err(|_| showhow_core::CaptureFailure::TargetChanged)?;
+            .map_err(|_| showhow_core::CaptureFailure::TargetIdentity)?;
         super::capture::WindowCapture::prepare(self.target, action, self.indicator.hwnd())
     }
 

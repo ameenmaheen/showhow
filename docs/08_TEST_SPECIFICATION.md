@@ -29,7 +29,7 @@ Mock regression cases cover draft retention after startup failure, explicit revi
 
 ## CAP-001 verification
 
-Automated tests cover authorized accepted-action scheduling, disabled and rejected input, pending cancellation, stale sequence and draft results, failures, queue and byte limits, current-draft preview lookup, metadata wire encoding and Windows geometry predicates. The user passed CAP-T01 on the original build, observing live WGC captures, preview rendering and correct action association. The remaining desktop checks are pending on the corrected build. See the [CAP-001 report](reports/CAP-001_IMPLEMENTATION_REPORT.md) for commands and the fixture.
+Automated tests cover authorized accepted-action scheduling, disabled and rejected input, pending cancellation, stale sequence and draft results, failures, queue and byte limits, current-draft preview lookup, metadata wire encoding and Windows geometry predicates. The user passed CAP-T01 on the original build, observing live WGC captures, preview rendering and correct action association. The user later confirmed seven corrected-build desktop checks passed, as recorded in the [CAP-001-FIX report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md). See the [CAP-001 report](reports/CAP-001_IMPLEMENTATION_REPORT.md) for commands and the fixture.
 
 ## CAP-001-FIX verification
 
@@ -81,4 +81,6 @@ T07 accepts Continue/Cancel for clean-workflow close. Removing that confirmation
 
 Test both export modes, exact sanitized RGBA round-trip, exclusion of removed assets, bounded input, corrupt ZIP rejection, checksum and metadata mismatches, unsupported versions or actions, invalid references, cancelled review, stale revisions, dirty-work protection, and destination collisions. The import regression checks that no input adapter or recording lease activates. [Windows desktop procedure](reports/PKG-001_IMPLEMENTATION_REPORT.md)
 
-Independent source review passed. The user confirmed all 10 Windows 11 desktop acceptance scenarios passed. The separately reported CAP-001 indicator overlap is a high-priority correction. Retest indicator overlap and target isolation together when that correction is implemented.
+Independent source review passed. The user confirmed all 10 Windows 11 desktop acceptance scenarios passed. The separate CAP-001 indicator overlap correction closed on 2026-12-07. CAP-001-FIX2 adds checks for independent and invalid indicator topology, normal and maximized geometry, changed client bounds and DPI, focus loss, and cancellation before the native call. An opt-in live WGC test verifies underlying target pixels with an overlapping indicator and test popup display affinity disabled. [FIX2 historical procedure](reports/CAP-001-FIX2_IMPLEMENTATION_REPORT.md)
+
+FIX2 user desktop results were TC01 normal without overlap **FAIL**, TC02 normal with overlap **FAIL**, and TC03 maximized **PASS**. FIX3 independent source review **PASS**. The user confirmed all six Windows 11 desktop scenarios **PASS** on FIX3. Separately, the automated live WGC test passed all five decorated-window placements and verified opaque masking beyond the associated monitor. Broader multi-monitor and DPI validation remains open. [FIX3 verification and acceptance](reports/CAP-001-FIX3_IMPLEMENTATION_REPORT.md)

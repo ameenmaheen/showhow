@@ -5,6 +5,18 @@ import type { CaptureState } from '../../types/recording';
 
 const reasons = {
   targetChanged: 'Target identity, geometry, focus or isolation could not be verified.',
+  targetIdentity: 'The recording target identity could not be verified.',
+  targetForeground: 'The selected window lost foreground focus or was minimized.',
+  targetWindowBounds: 'The target window bounds could not be verified.',
+  targetFrameBounds: 'The visible DWM frame bounds could not be verified.',
+  targetClientBounds: 'The target client bounds could not be verified.',
+  targetMonitorBounds: 'The target frame could not be verified within one monitor.',
+  targetDpi: 'The target DPI coordinate context could not be verified.',
+  geometryChanged: 'Target geometry or DPI changed before or during capture.',
+  indicatorIsolation: 'The recording indicator could not be verified as a separate window.',
+  xcapTarget: 'XCap could not resolve the selected window.',
+  xcapBounds: 'XCap bounds did not match the verified target frame.',
+  frameDimensions: 'The captured image did not match the verified target frame.',
   unavailable: 'The window capture did not return an image.',
   encoding: 'The image could not be encoded.',
   limit: 'A screenshot size or draft storage limit was reached.',
@@ -18,7 +30,7 @@ export function captureLabel(capture: CaptureState) {
   if (capture.status === 'pending') return 'Screenshot pending';
   if (capture.status === 'removed') return 'Screenshot removed';
   if (capture.status === 'captured') return 'Screenshot captured';
-  return `Screenshot ${capture.status}. ${reasons[capture.reason]}`;
+  return `Screenshot ${capture.status}. ${reasons[capture.reason]} [${capture.reason}]`;
 }
 
 export function CapturePreview({ sessionId, imageId, close, redaction }: {

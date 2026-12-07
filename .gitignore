@@ -65,6 +65,8 @@ secrets.local.*
 recordings/
 local-data/
 
+/docs/review-artifacts/
+
 # Logs and temporary files
 *.log
 *.tmp

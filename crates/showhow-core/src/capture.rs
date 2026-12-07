@@ -13,6 +13,18 @@ pub const MAX_ASSET_HEIGHT: u32 = 1080;
 #[serde(rename_all = "camelCase")]
 pub enum CaptureFailure {
     TargetChanged,
+    TargetIdentity,
+    TargetForeground,
+    TargetWindowBounds,
+    TargetFrameBounds,
+    TargetClientBounds,
+    TargetMonitorBounds,
+    TargetDpi,
+    GeometryChanged,
+    IndicatorIsolation,
+    XcapTarget,
+    XcapBounds,
+    FrameDimensions,
     Unavailable,
     Encoding,
     Limit,

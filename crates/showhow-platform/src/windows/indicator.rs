@@ -80,7 +80,7 @@ impl Indicator {
             if self.window.is_null() {
                 return Err(AppError::INDICATOR);
             }
-            // Best effort. Future capture must separately verify this exclusion.
+            // Best effort for desktop-wide capture tools. ShowHow verifies its own HWND capture boundary separately.
             SetWindowDisplayAffinity(self.window, WDA_EXCLUDEFROMCAPTURE);
             if SetLayeredWindowAttributes(self.window, 0, 255, LWA_ALPHA) == 0
                 || SetWindowPos(

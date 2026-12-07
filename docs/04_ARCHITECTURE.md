@@ -66,3 +66,9 @@ Tauri injects its local app data workflows directory into the infrastructure rep
 ## PKG-001 portable workflow boundary
 
 Core owns the portable manifest and workflow rules. Infrastructure validates and reads the Stored ZIP and PNG entries without filesystem extraction. Tauri owns the file dialogs and one bounded candidate. React presents the candidate and uses the existing dirty-work confirmation flow. [Package sequence](diagrams/sequence/portable-package.mmd)
+
+## CAP-001-FIX2 indicator isolation and FIX3 frame validation
+
+FIX3 permits a nonempty intersection between the verified DWM frame and its associated monitor. WGC still captures the exact external HWND at the verified frame dimensions. Pixels outside that monitor are set to opaque black without rebasing frame coordinates. A disjoint monitor, unstable geometry, or disagreement with XCap still rejects the capture.
+
+The Windows adapter allows the status popup to overlap the selected target when it can establish that the indicator is an independent, unowned ShowHow root and the target is an external foreground root. The pinned XCap WGC path captures the selected HWND's surface. The capture boundary comes from the window item and verified topology. Display affinity is an additional desktop-tool preference. Pointer admission still excludes the actual indicator rectangle.

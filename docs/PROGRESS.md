@@ -14,7 +14,7 @@
 
 ## CAP-001 correction backlog
 
-- High priority: investigate and fix screenshot rejection when the native recording status indicator overlaps the target window. Preserve foreground, target and capture isolation checks.
+- Day 9 closed on 2026-12-07. The combined CAP-001 indicator capture correction passed independent source review. FIX2 Windows 11 desktop acceptance was TC01 (normal Notepad without overlap) and TC02 (normal Notepad with overlap) **FAIL**, TC03 (maximized) **PASS**. FIX3 passed all six user-confirmed Windows 11 desktop scenarios and five automated live decorated-window placements. The milestone is `milestone/cap-001-indicator-capture-fix`. Cancellation remains cooperative, secondary-monitor regions are masked, and broader multi-monitor and DPI validation remains open. RPL-001 is the next planned milestone. [FIX2 report](reports/CAP-001-FIX2_IMPLEMENTATION_REPORT.md) · [FIX3 report](reports/CAP-001-FIX3_IMPLEMENTATION_REPORT.md)
 
 ## UX-001 required redesign
 
@@ -68,7 +68,7 @@
 
 ## CAP-001 screenshot capture
 
-- Implemented on `feature/screenshot-capture` from the local REC-001 milestone. The original CAP-T01 desktop check passed. The corrected-build desktop checklist and milestone acceptance remain pending.
+- Implemented on `feature/screenshot-capture` from the local REC-001 milestone. The original CAP-T01 desktop check passed. The later CAP-001 closure above records corrected-build desktop acceptance.
 - Codex verification passed 35 workspace tests, 20 isolated core tests, formatting, Clippy, workspace boundaries, TypeScript/Vite and the offline Tauri debug build.
 - Optional post-action capture uses a bounded worker and a guarded XCap Windows window. Preview bytes remain in memory and are fetched separately from snapshots. [CAP-001 implementation report](reports/CAP-001_IMPLEMENTATION_REPORT.md)
 

@@ -27,6 +27,8 @@ The coordinator advances lifecycle revision on every transition across all sessi
 
 Implemented notifications target the local main WebView. `showhow:session-changed` and `showhow:recording-progress` carry a snapshot. `showhow:operation-failed` carries `{ snapshot, error }`. The frontend refreshes snapshots on session notifications and uses periodic queries to recover from missed notifications. It compares revisions and action counts before accepting a response.
 
+FIX3 adds bounded camelCase capture failure reasons for target identity, foreground, outer window, DWM frame, client, monitor and DPI validation, geometry change, indicator isolation, XCap target and bounds, and captured frame dimensions. The review UI displays the reason code alongside a short message. No diagnostic contains window handles, titles, coordinates, process details, captured pixels, or native error strings.
+
 ## Planned command contracts
 
 The names and payload outlines below describe future work. IDs are opaque, paths are mediated by approved storage or dialog flows, and commands that mutate state will validate input and recheck lifecycle and policy in Rust.

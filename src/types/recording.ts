@@ -22,7 +22,8 @@ export type Action =
   | { type: 'shortcut'; key: 'f8' };
 
 type CaptureReason = 'targetChanged' | 'unavailable' | 'encoding' | 'limit' | 'queueFull' |
-  'superseded' | 'cancelled' | 'expired';
+  'superseded' | 'cancelled' | 'expired'
+  | 'targetIdentity' | 'targetForeground' | 'targetWindowBounds' | 'targetFrameBounds' | 'targetClientBounds' | 'targetMonitorBounds' | 'targetDpi' | 'geometryChanged' | 'indicatorIsolation' | 'xcapTarget' | 'xcapBounds' | 'frameDimensions';
 
 export type CaptureState =
   | { status: 'pending' }

@@ -24,7 +24,8 @@ sequenceDiagram
         Native->>Core: Check session, revision, newest action, expiry and shutdown
         Core-->>Native: Authorization decision; coordinator mutex released
         alt Authorized at the final check
-            Native->>XCap: Capture window
+            Note over Native,XCap: Verify DWM frame, monitor intersection, and independent indicator topology
+            Native->>XCap: Capture exact target HWND via WGC
             XCap-->>Native: Frame or error
             Native-->>Capture: Revalidated frame or failure
             Capture-->>Core: Recheck authorization and install only a current result

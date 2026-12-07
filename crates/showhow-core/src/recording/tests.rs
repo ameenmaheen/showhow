@@ -708,6 +708,7 @@ fn screenshot_disabled_recording_has_actions_without_requests() {
 fn target_mismatch_and_capture_failure_keep_order_and_actions() {
     for (error, skipped) in [
         (crate::CaptureFailure::TargetChanged, true),
+        (crate::CaptureFailure::TargetMonitorBounds, true),
         (crate::CaptureFailure::Unavailable, false),
     ] {
         let fake = Arc::new(Fake::default());
