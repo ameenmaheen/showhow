@@ -39,6 +39,7 @@ pub struct StoredVersion {
 #[serde(rename_all = "camelCase")]
 pub struct LibraryEntry {
     pub id: WorkflowId,
+    pub modified_at_ms: Option<u64>,
     pub title: Option<String>,
     pub revision: Option<u64>,
     pub error: Option<AppError>,
@@ -196,6 +197,9 @@ fn valid_action(action: Action) -> bool {
 
 pub trait WorkflowRepository: Send + Sync {
     fn list(&self) -> Result<Vec<LibraryEntry>, AppError>;
+    fn delete(&self, _version: &StoredVersion) -> Result<(), AppError> {
+        Err(AppError::UNSUPPORTED)
+    }
     fn load(
         &self,
         id: &WorkflowId,

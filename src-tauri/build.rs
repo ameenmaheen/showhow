@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "export_pdf",
         "get_persistence_status",
         "list_workflows",
+        "delete_workflow",
         "load_workflow",
         "save_workflow",
         "resolve_window_close",
@@ -24,6 +25,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "discard_package_review",
         "apply_package_review",
         "cancel_pdf_export",
+        "prepare_replay",
+        "approve_replay",
+        "approve_replay_step",
+        "pause_replay",
+        "resume_replay",
+        "cancel_replay",
+        "get_replay_status",
     ]);
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(manifest))?;
     Ok(())

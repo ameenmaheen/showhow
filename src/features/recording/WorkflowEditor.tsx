@@ -20,12 +20,14 @@ interface Props {
 }
 
 export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, textEditor, previewReady, edit, redact,
-  exportPdf, cancelExport, pdfRunning, pdfProgress, pdfCancellable }: Props) {
+  cancelExport, pdfRunning, pdfProgress, pdfCancellable }: Props) {
   const [openStep, setOpenStep] = useState<number>();
-  const { pendingText, saveStatus, updateText, saveAll, discardText, manualText, setManualText, hasPendingEdits } = textEditor;
+  const [selectedStep, setSelectedStep] = useState<number>();
+  const { pendingText, saveStatus, updateText, discardText, manualText, setManualText, hasPendingEdits } = textEditor;
   const originalSession = !pendingText || pendingText.sessionId === sessionId;
   const changes = originalSession ? pendingText?.fields : undefined;
   const structureDisabled = disabled || hasPendingEdits;
+  const selectedId = workflow.steps.some((step) => step.id === selectedStep) ? selectedStep : workflow.steps[0]?.id;
 
   return (
     <section className="panel" aria-labelledby="workflow-heading">
@@ -33,7 +35,6 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
       <p>Save Workflow writes the current draft to your local library. Save All Changes applies text to the editor.</p>
       <div className="workflow-save">
         <div className="recording-controls">
-          <button type="button" className="save-workflow" disabled={textDisabled || !pendingText} onClick={saveAll}>Save All Changes</button>
           {hasPendingEdits && <button type="button" className="discard-workflow" disabled={textDisabled} onClick={discardText}>Discard unsaved changes</button>}
         </div>
         <p role="status">{saveStatus.state === 'saving' ? 'Saving…' : saveStatus.state === 'failed' ? 'Save failed. Unsaved changes kept.' :
@@ -42,7 +43,6 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
         {!originalSession && <p role="alert">These edits belong to a different workflow. Discard them to continue.</p>}
       </div>
       <div className="recording-controls">
-        <button type="button" disabled={structureDisabled || !workflow.steps.length} onClick={exportPdf}>Export PDF</button>
         {pdfRunning && <button type="button" disabled={!pdfCancellable} onClick={cancelExport}>Cancel export</button>}
       </div>
       <p>Save or discard pending text edits and add or clear any new manual step before exporting. Review screenshots for sensitive information.</p>
@@ -51,13 +51,22 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
         <fieldset disabled={textDisabled || !originalSession}>
           <label>Workflow title <input value={changes?.get('title')?.value ?? workflow.title} maxLength={160}
             onChange={(event) => updateText('title', workflow.title, event.target.value)} /></label>
-          <label>Workflow description <textarea value={changes?.get('description')?.value ?? workflow.description} maxLength={2000} rows={2}
+          <label>Workflow description (optional) <textarea value={changes?.get('description')?.value ?? workflow.description} maxLength={2000} rows={2}
             onChange={(event) => updateText('description', workflow.description, event.target.value)} /></label>
         </fieldset>
       </div>
       {!workflow.steps.length && <p>No steps in this workflow.</p>}
+      <div className="step-workspace">
+      <nav className="step-navigation" aria-label="Workflow steps">
+        {workflow.steps.map((step, index) => <button type="button" key={step.id}
+          aria-current={selectedId === step.id ? 'step' : undefined}
+          onClick={() => { setSelectedStep(step.id); setOpenStep(undefined); }}>
+          {index + 1}. {step.instruction}
+        </button>)}
+      </nav>
       <ol className="workflow-steps">
         {workflow.steps.map((step, index) => {
+          if (step.id !== selectedId) return null;
           const capture = step.capture;
           return (
             <li key={step.id}>
@@ -94,6 +103,7 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
           );
         })}
       </ol>
+      </div>
       <form className="workflow-form" onSubmit={(event) => {
         event.preventDefault();
         if (!manualText.trim()) return;

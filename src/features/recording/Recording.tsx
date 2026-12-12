@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { CapturePreview, captureLabel } from './CapturePreview';
-import { WorkflowLibrary } from './WorkflowLibrary';
 import { WorkflowEditor } from './WorkflowEditor';
 import type { useRecording } from './useRecording';
 
-export function Recording({ workspace }: { workspace: ReturnType<typeof useRecording> }) {
+export function Recording({ workspace, editor = false }: { workspace: ReturnType<typeof useRecording>; editor?: boolean }) {
   const { session, draft, targets, selected, select, busy, error, connectionError,
     refresh, start, control, draftReady, confirmation,
     screenshots, changeScreenshots, edit, redact,
@@ -14,7 +13,7 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
   const phase = connectionError ? undefined : session?.state;
   return (
     <main id="recording">
-      <header>
+      {!editor && <><header>
         <h1>Recording</h1>
         <p>Choose an external window, start recording, then switch to that window.</p>
       </header>
@@ -60,19 +59,8 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
           : session.error.message}</p>}
         {connectionError && <p role="alert">Connection interrupted. Retrying. Use F9 to stop an active session.</p>}
       </section>
-      <WorkflowLibrary workspace={workspace} />
-      <section className="panel" aria-labelledby="package-heading">
-        <h2 id="package-heading">Portable workflow packages</h2>
-        <p>Packages contain workflow actions and instructions. Review screenshots before sharing.</p>
-        <label><input type="checkbox" checked={includeScreenshots} disabled={busy || confirmation}
-          onChange={(event) => setIncludeScreenshots(event.target.checked)} /> Include screenshots</label>
-        <div className="recording-controls">
-          <button type="button" disabled={busy || confirmation || phase !== 'idle'}
-            onClick={() => void importFromPackage()}>Import .showhow</button>
-          <button type="button" disabled={busy || confirmation || phase !== 'idle' || !draftReady || !draft?.workflow || textEditor.hasPendingEdits}
-            onClick={() => void exportWorkflowPackage(includeScreenshots)}>Export .showhow</button>
-        </div>
-      </section>
+      </>}
+      {editor && <><h1>Editor</h1>
       {draft?.workflow ? (
         <WorkflowEditor key={draft.sessionId} sessionId={draft.sessionId} workflow={draft.workflow}
           disabled={busy || phase !== 'idle' || !draftReady || confirmation} previewReady={draftReady} edit={edit} redact={redact}
@@ -102,6 +90,19 @@ export function Recording({ workspace }: { workspace: ReturnType<typeof useRecor
           </ol>
         )}
       </section>}
+      <details className="panel">
+        <summary>Portable workflow packages</summary>
+        <p>Packages contain workflow actions and instructions. Review screenshots before sharing.</p>
+        <label><input type="checkbox" checked={includeScreenshots} disabled={busy || confirmation}
+          onChange={(event) => setIncludeScreenshots(event.target.checked)} /> Include screenshots</label>
+        <div className="recording-controls">
+          <button type="button" disabled={busy || confirmation || phase !== 'idle'}
+            onClick={() => void importFromPackage()}>Import .showhow</button>
+          <button type="button" disabled={busy || confirmation || phase !== 'idle' || !draftReady || !draft?.workflow || textEditor.hasPendingEdits}
+            onClick={() => void exportWorkflowPackage(includeScreenshots)}>Export .showhow</button>
+        </div>
+      </details>
+      </>}
     </main>
   );
 }

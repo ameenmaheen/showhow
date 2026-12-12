@@ -1,5 +1,9 @@
 # ShowHow architecture
 
+UX-001 exposes separate views over the shared workflow session and places library management in a dedicated view. Deletion uses the existing persistence reservation and writer lock. The repository deletes only the validated, revision-matched private record.
+
+RPL-001 keeps plan and approval policy in `showhow-core`. The Tauri worker owns a coordinator reservation and drives the controlled receiver in `showhow-platform` under the existing desktop mutex. The renderer supplies the workflow revision and approval identifiers. The renderer cannot supply a native HWND, screen coordinates, a native event tag, or a process to inject into.
+
 ## Approved design
 
 ShowHow is an offline-first modular monolith. The React WebView calls Tauri IPC. The Rust application crate is the composition root. It constructs the core services and their adapters, registers the IPC commands, and owns their process lifecycle. The core defines the business rules and ports. OS-specific implementation lives behind those ports. This resembles an AOSP service boundary where the UI consumes a typed interface and the service owns policy.
@@ -40,7 +44,7 @@ On clean recording completion the coordinator converts recorded rows into an edi
 
 ## Planned execution and safety
 
-REC-001 uses Win32 directly for recording because the spike rdev listener cannot provide the required lifecycle. CAP-001 uses XCap and image. Planned feature libraries include Enigo for replay, printpdf for PDF, Serde and JSON for models, and ZIP for packages. Review versions, licenses and offline compatibility as each dependency is introduced. Keep native callbacks nonblocking with bounded queues and cooperative cancellation. The replay emergency stop has a path independent of the WebView.
+REC-001 uses Win32 directly for recording because the spike rdev listener cannot provide the required lifecycle. CAP-001 uses XCap and image. RPL-D10 uses direct Win32 SendInput for the controlled receiver. PDF uses printpdf, models use Serde and JSON, and packages use ZIP. Review versions, licenses and offline compatibility as each dependency is introduced. Keep native callbacks nonblocking with bounded queues and cooperative cancellation. The replay emergency stop has a path independent of the WebView.
 
 Recording requires explicit start and visible status, retains allowlisted input only, and excludes replay. Replay requires approval and stops on target mismatch, unexpected focus, cancellation or error. The foreground-to-injection race and earlier extra click remain unresolved. Imported workflows are untrusted data. Validate versioned manifest, actions and assets, bound archive expansion, enforce safe paths, and classify risks locally. Unsupported actions are blocked. Screenshots require review and full-region redaction.
 

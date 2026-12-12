@@ -1,6 +1,6 @@
 # PST-001 implementation report
 
-Implemented on `feature/workflow-persistence` from accepted PDF-001 commit `007ebda747f172064b4b1229e185b86baa659573`. Independent architecture review passed seven of eight approved persistence decisions. [PST-001-FIX](PST-001-FIX_IMPLEMENTATION_REPORT.md) addresses the unsaved-work protection findings. The user confirmed Windows desktop Batch A passed and Batch B failed. [PST-001-FIX2](PST-001-FIX2_IMPLEMENTATION_REPORT.md) records the investigation and correction. The final independent source review passed. The user confirmed all eight Windows 11 checks passed across FIX and FIX2. The combined milestone closes under `milestone/pst-001-workflow-persistence`. See the [final acceptance matrix](../08_TEST_SPECIFICATION.md#pst-001-final-acceptance). Day 1 spike and feasibility evidence are preserved.
+Implemented on `feature/workflow-persistence` from accepted PDF-001 commit `007ebda747f172064b4b1229e185b86baa659573`. Independent architecture review passed seven of eight approved persistence decisions. [PST-001-FIX](PST-001-FIX_IMPLEMENTATION_REPORT.md) addresses the unsaved-work protection findings. The user confirmed Windows desktop Batch A passed and Batch B failed. [PST-001-FIX2](PST-001-FIX2_IMPLEMENTATION_REPORT.md) records the investigation and correction. The final independent source review passed. The user confirmed all eight Windows 11 checks passed across FIX and FIX2. The combined milestone closes under `milestone/pst-001-workflow-persistence`. See the [final acceptance matrix](../../08_TEST_SPECIFICATION.md#pst-001-final-acceptance). Day 1 spike and feasibility evidence are preserved.
 
 ## Implemented behavior
 
@@ -10,7 +10,7 @@ Implemented on `feature/workflow-persistence` from accepted PDF-001 commit `007e
 - Save Workflow now validates and stages pending editor text with the disk save. The in-memory edit is published only after storage succeeds. Save All continues to update the in-memory editor. Open, recording replacement and native window close offer Save, Discard and Cancel when work is dirty. The backend independently verifies the lifecycle revision, dirty state and active reservation. Recording replacement uses the same authoritative dirty-state check as Open and close. Deferred discard takes effect only after the acknowledged recording attempt activates. Saved redactions and removed images are reflected in later exports from the reopened workflow.
 - Base64 0.23.1, Serde 1.0.229, serde_json 1.0.154 and UUID 1.29.3 use already-locked versions. PNG uses the existing image 0.25.10 crate. No new package versions were added.
 
-[Storage schema, limits and transaction details](../06_SOFTWARE_DESIGN.md#pst-001-storage-and-transaction-guarantees) · [Approved decisions](../DECISIONS.md#pst-001-approved-persistence-decisions)
+[Storage schema, limits and transaction details](../../06_SOFTWARE_DESIGN.md#pst-001-storage-and-transaction-guarantees) · [Approved decisions](../../DECISIONS.md#pst-001-approved-persistence-decisions)
 
 ## Automated verification
 

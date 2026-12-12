@@ -6,23 +6,35 @@
 
 ## PKG-001 portable workflow packages — complete
 
-- Implemented versioned .showhow import and export with optional screenshots on `feature/portable-workflow-packages`. Import validates a candidate in memory and requires review before replacing the draft. Independent source review passed. The user confirmed that all 10 Windows 11 desktop scenarios passed. The milestone closes under `milestone/pkg-001-portable-workflow-packages`. [Implementation report](reports/PKG-001_IMPLEMENTATION_REPORT.md)
+- Implemented versioned .showhow import and export with optional screenshots on `feature/portable-workflow-packages`. Import validates a candidate in memory and requires review before replacing the draft. Independent source review passed. The user confirmed that all 10 Windows 11 desktop scenarios passed. The milestone closes under `milestone/pkg-001-portable-workflow-packages`. [Implementation report](review-artifacts/2026-12-07/PKG-001_IMPLEMENTATION_REPORT.md)
 
 ## PST-001 workflow persistence — complete
 
-- Implemented the app-managed workflow library on `feature/workflow-persistence` from `milestone/pdf-001-pdf-export`. The library writes one current versioned record per workflow and restores it with fresh runtime identities. Independent review passed seven of eight persistence decisions and identified unsaved-work protection defects. PST-001-FIX uses authoritative dirty state for recording replacement, binds deferred discard to the acknowledged recording attempt, and clarifies the screenshot notice. Windows desktop Batch A passed. Batch B exposed recording and confirmation problems. PST-001-FIX2 adds a revision-bound modal, queues overlapping native close, preserves pending edits on failed save, and distinguishes startup from the final action count. The final independent source review passed. The user confirmed eight Windows 11 checks passed across FIX and FIX2. T07 accepts Continue/Cancel when closing a clean workflow. The milestone closes under `milestone/pst-001-workflow-persistence`. [Implementation report](reports/PST-001_IMPLEMENTATION_REPORT.md) · [First correction](reports/PST-001-FIX_IMPLEMENTATION_REPORT.md) · [Batch B correction](reports/PST-001-FIX2_IMPLEMENTATION_REPORT.md)
+- Implemented the app-managed workflow library on `feature/workflow-persistence` from `milestone/pdf-001-pdf-export`. The library writes one current versioned record per workflow and restores it with fresh runtime identities. Independent review passed seven of eight persistence decisions and identified unsaved-work protection defects. PST-001-FIX uses authoritative dirty state for recording replacement, binds deferred discard to the acknowledged recording attempt, and clarifies the screenshot notice. Windows desktop Batch A passed. Batch B exposed recording and confirmation problems. PST-001-FIX2 adds a revision-bound modal, queues overlapping native close, preserves pending edits on failed save, and distinguishes startup from the final action count. The final independent source review passed. The user confirmed eight Windows 11 checks passed across FIX and FIX2. T07 accepts Continue/Cancel when closing a clean workflow. The milestone closes under `milestone/pst-001-workflow-persistence`. [Implementation report](review-artifacts/2026-12-06/PST-001_IMPLEMENTATION_REPORT.md) · [First correction](review-artifacts/2026-12-06/PST-001-FIX_IMPLEMENTATION_REPORT.md) · [Batch B correction](review-artifacts/2026-12-06/PST-001-FIX2_IMPLEMENTATION_REPORT.md)
 
 ## CAP-001 correction backlog
 
-- Day 9 closed on 2026-12-07. The combined CAP-001 indicator capture correction passed independent source review. FIX2 Windows 11 desktop acceptance was TC01 (normal Notepad without overlap) and TC02 (normal Notepad with overlap) **FAIL**, TC03 (maximized) **PASS**. FIX3 passed all six user-confirmed Windows 11 desktop scenarios and five automated live decorated-window placements. The milestone is `milestone/cap-001-indicator-capture-fix`. Cancellation remains cooperative, secondary-monitor regions are masked, and broader multi-monitor and DPI validation remains open. RPL-001 is the next planned milestone. [FIX2 report](reports/CAP-001-FIX2_IMPLEMENTATION_REPORT.md) · [FIX3 report](reports/CAP-001-FIX3_IMPLEMENTATION_REPORT.md)
+- Day 9 closed on 2026-12-07. The combined CAP-001 indicator capture correction passed independent source review. FIX2 Windows 11 desktop acceptance was TC01 (normal Notepad without overlap) and TC02 (normal Notepad with overlap) **FAIL**, TC03 (maximized) **PASS**. FIX3 passed all six user-confirmed Windows 11 desktop scenarios and five automated live decorated-window placements. The milestone is `milestone/cap-001-indicator-capture-fix`. Cancellation remains cooperative, secondary-monitor regions are masked, and broader multi-monitor and DPI validation remains open. RPL-001 is the next planned milestone. [FIX2 report](review-artifacts/2026-12-07/CAP-001-FIX2_IMPLEMENTATION_REPORT.md) · [FIX3 report](review-artifacts/2026-12-07/CAP-001-FIX3_IMPLEMENTATION_REPORT.md)
 
-## UX-001 required redesign
+## Day 10 — RPL-001
+
+- Implemented RPL-001 on `feature/workflow-replay` from `c8773f2`. RPL-D10 uses Win32 SendInput with exact submission counts and release-only partial cleanup. Replay supports a controlled receiver, one-use plan and step approval, desktop exclusion and native F10 and intervention monitoring. Independent source review and user desktop acceptance remain pending. [RPL-001 report](review-artifacts/2026-12-08/RPL-001_IMPLEMENTATION_REPORT.md)
+
+- RPL-001-FIX adds active display-path validation and latches cancellation on display changes even when the receiver geometry is unchanged. Broader application replay remains outstanding. [FIX report](review-artifacts/2026-12-08/RPL-001-FIX_IMPLEMENTATION_REPORT.md)
+- RPL-001-FIX2 reproduces TC01 in the actual Tauri WebView. Windows accepted both F8 events and the controlled receiver confirmed both tagged edges, but the native hook missed them with Tao's unused raw device events registered. Tauri now filters those device events on Windows. [FIX2 report](review-artifacts/2026-12-08/RPL-001-FIX2_IMPLEMENTATION_REPORT.md)
+
+## UX-001 immediate next development priority
+
+UX-001-FIX applies the light Windows workspace design and separates editor actions from Home and other views. Library Open navigates after Rust confirms a successful replacement. The library listing validates workflow records without generating every screenshot preview. Full image validation remains on Open. RPL-001 desktop acceptance remains paused.
+
+FIX3 TC01A passed on the user desktop. TC01B failed because the user could not see a saved workflow. The remaining RPL-001 desktop acceptance is paused. UX-001 puts the library on its own page and shows the returned record as soon as Save Workflow succeeds. See the [UX-001 report](review-artifacts/2026-12-08/UX-001_IMPLEMENTATION_REPORT.md).
 
 - Separate Home, Record, Editor, Library, Replay and Settings.
 - Provide persistent navigation and a fixed operation toolbar with accessible major actions.
 - Make the step list and selected-step editor independently scrollable.
 - Navigate automatically to Editor after recording.
 - Use modal errors and confirmations with window attention handling.
+- Use a single OK button for informational error dialogs. Keep Continue/Cancel for decisions.
 - Show a persistent dirty-state indication.
 - Remove the redundant clean-workflow exit confirmation.
 - Required: automatically show colored click indicators in screenshot previews and PDF exports. Keep indicators non-destructive, accurately mapped across DPI and resizing, toggleable, and compatible with permanent redaction.
@@ -33,20 +45,20 @@
 
 ## PDF-001 offline workflow export — complete
 
-- The user confirmed all six original Windows 11 acceptance checks passed. Independent PDF inspection confirmed edited Unicode, pagination, redaction and screenshot removal. [PDF-001 implementation report](reports/PDF-001_IMPLEMENTATION_REPORT.md)
-- PDF-001-FIX adds atomic Save All, retains pending text during Home and Recording navigation, gates export on saving or discarding pending edits, and fixes an overwide wrapped line. Independent source review passed. The user confirmed all four corrected-build Windows 11 desktop checks passed. PDF-001 and PDF-001-FIX close together under `milestone/pdf-001-pdf-export`. [PDF-001-FIX implementation report](reports/PDF-001-FIX_IMPLEMENTATION_REPORT.md)
+- The user confirmed all six original Windows 11 acceptance checks passed. Independent PDF inspection confirmed edited Unicode, pagination, redaction and screenshot removal. [PDF-001 implementation report](review-artifacts/2026-12-06/PDF-001_IMPLEMENTATION_REPORT.md)
+- PDF-001-FIX adds atomic Save All, retains pending text during Home and Recording navigation, gates export on saving or discarding pending edits, and fixes an overwide wrapped line. Independent source review passed. The user confirmed all four corrected-build Windows 11 desktop checks passed. PDF-001 and PDF-001-FIX close together under `milestone/pdf-001-pdf-export`. [PDF-001-FIX implementation report](review-artifacts/2026-12-06/PDF-001-FIX_IMPLEMENTATION_REPORT.md)
 
 ## RED-001 permanent screenshot redaction
 
 - RED-001 closed at `42fd45b`. GitHub `main` and the six annotated Day 1 through RED-001 milestone tags match their verified local refs. The PDF branch starts from that accepted commit.
 
-- Implemented permanent opaque-black replacement of selected retained screenshot pixels and sanitized thumbnail regeneration. Independent source review passed. The user confirmed all six Windows 11 desktop acceptance checks passed. See the [RED-001 implementation report](reports/RED-001_IMPLEMENTATION_REPORT.md).
+- Implemented permanent opaque-black replacement of selected retained screenshot pixels and sanitized thumbnail regeneration. Independent source review passed. The user confirmed all six Windows 11 desktop acceptance checks passed. See the [RED-001 implementation report](review-artifacts/2026-12-06/RED-001_IMPLEMENTATION_REPORT.md).
 
 ## EDT-001 workflow editor
 
 - Accepted on 2026-12-06. Independent source review passed. User Windows 11 acceptance passed T01–T06, including a 902 × 532 retained asset. Prior automated evidence was 49 workspace and 32 isolated core tests.
 - Completed recordings become editable in-memory workflows. Rust checks draft revision and Idle state and keeps manual steps documentation-only. CAP-R02 now retains bounded higher-quality assets separately from thumbnails.
-- See the [EDT-001 implementation report](reports/EDT-001_IMPLEMENTATION_REPORT.md) for results and the Windows checklist.
+- See the [EDT-001 implementation report](review-artifacts/2026-12-06/EDT-001_IMPLEMENTATION_REPORT.md) for results and the Windows checklist.
 
 ## CAP-001 acceptance, 2026-12-06
 
@@ -57,25 +69,25 @@
 
 - ChatGPT independently verified that CAP-R01 is addressed in source. The original CAP-T01 desktop check passed. Corrected-build Windows 11 acceptance and CAP-001 milestone acceptance remain pending.
 - Prior Codex verification passed 42 workspace tests, 27 isolated core tests, formatting, Clippy, workspace boundaries, TypeScript/Vite and the offline Tauri debug build.
-- Resume with the corrected-build checklist in the [CAP-001-FIX report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md). Check preview association and isolation, indicator exclusion, pause/resume/stop, supersession, target loss and shutdown.
+- Resume with the corrected-build checklist in the [CAP-001-FIX report](review-artifacts/2026-12-05/CAP-001-FIX_IMPLEMENTATION_REPORT.md). Check preview association and isolation, indicator exclusion, pause/resume/stop, supersession, target loss and shutdown.
 - CAP-R02 remains pending before production redaction and PDF export. Retain bounded higher-quality screenshot assets separately from the thumbnails.
 
 ## CAP-001-FIX authorization correction
 
 - ChatGPT reviewed the original CAP-001 source and identified a mandatory final authorization check. The user passed CAP-T01 for live window capture, preview rendering and action association on that build.
 - CAP-R01 now checks session authorization at the native call boundary. The seven new regressions passed, for 42 workspace tests and 27 isolated core tests. Corrected-source review passed. Targeted desktop checks remain pending.
-- CAP-R02 remains deferred. Retain bounded higher-quality assets separately from thumbnails before production redaction and PDF export. [Correction report](reports/CAP-001-FIX_IMPLEMENTATION_REPORT.md)
+- CAP-R02 remains deferred. Retain bounded higher-quality assets separately from thumbnails before production redaction and PDF export. [Correction report](review-artifacts/2026-12-05/CAP-001-FIX_IMPLEMENTATION_REPORT.md)
 
 ## CAP-001 screenshot capture
 
 - Implemented on `feature/screenshot-capture` from the local REC-001 milestone. The original CAP-T01 desktop check passed. The later CAP-001 closure above records corrected-build desktop acceptance.
 - Codex verification passed 35 workspace tests, 20 isolated core tests, formatting, Clippy, workspace boundaries, TypeScript/Vite and the offline Tauri debug build.
-- Optional post-action capture uses a bounded worker and a guarded XCap Windows window. Preview bytes remain in memory and are fetched separately from snapshots. [CAP-001 implementation report](reports/CAP-001_IMPLEMENTATION_REPORT.md)
+- Optional post-action capture uses a bounded worker and a guarded XCap Windows window. Preview bytes remain in memory and are fetched separately from snapshots. [CAP-001 implementation report](review-artifacts/2026-12-05/CAP-001_IMPLEMENTATION_REPORT.md)
 
 ## REC-001-FIX independent review corrections
 
 - REC-001 is accepted. ChatGPT corrected-source review passed. The user passed all six REC-001-FIX Windows 11 checks. Prior Codex verification passed 25 workspace and 13 isolated core tests, formatting, Clippy, workspace boundaries and both frontend and desktop builds.
-- Draft replacement is explicit and revision-bound. The native worker owns the status indicator and prioritizes known faults over successful completion. Home and Recording use one session reader. [Correction report](reports/REC-001-FIX_IMPLEMENTATION_REPORT.md)
+- Draft replacement is explicit and revision-bound. The native worker owns the status indicator and prioritizes known faults over successful completion. Home and Recording use one session reader. [Correction report](review-artifacts/2026-12-05/REC-001-FIX_IMPLEMENTATION_REPORT.md)
 
 - Active-recording shutdown returned exit code 0. No process remained, and after relaunch a fresh Complete draft contained exactly one F8. The native indicator was visible and absent from the tested ordinary Windows screenshot. Unsaved drafts are memory-only. Persistent saving and an unsaved-work warning are required before release.
 
@@ -84,7 +96,7 @@
 - Implementation complete on `feature/recording-engine`. Windows 11 desktop acceptance **PASS** (all 14 checks user-confirmed). Independent static review found targeted corrections, now tracked in REC-001-FIX.
 - The Recording workspace supports target discovery, native recording controls, in-memory action review and recoverable status. Windows hooks and a named desktop mutex are owned by each recording worker.
 - Future usability improvement: make target windows easier to distinguish while preserving privacy. Discovery currently shows executable names and window ordinals.
-- See the [implementation report](reports/REC-001_IMPLEMENTATION_REPORT.md) for test evidence, desktop acceptance and deferred risks.
+- See the [implementation report](review-artifacts/2026-12-03/REC-001_IMPLEMENTATION_REPORT.md) for test evidence, desktop acceptance and deferred risks.
 
 ## FND-001 production foundation
 
@@ -93,7 +105,7 @@
 - Added the root Cargo workspace, three library crates, minimal local Tauri IPC and React Home. The Rust coordinator reports Idle and the capabilities describe current availability.
 - Eight Rust tests passed, with two core tests also passing independently. The workspace metadata check, formatting, Clippy, TypeScript/Vite and offline unbundled Tauri build passed.
 - The 27 approved ADRs and 15 Mermaid sources are recorded. SVG rendering and renderer-backed syntax checks await a local Mermaid renderer.
-- The Day 1 spike and evidence were preserved. See the [implementation report](reports/FND-001_IMPLEMENTATION_REPORT.md) for commands, acceptance checks and remaining risks.
+- The Day 1 spike and evidence were preserved. See the [implementation report](review-artifacts/2026-12-03/FND-001_IMPLEMENTATION_REPORT.md) for commands, acceptance checks and remaining risks.
 
 # Feasibility progress
 
@@ -120,3 +132,24 @@
 - Added the capture-only WebView fixture, XCap diagnostics, recorder trace, receiver count checks and distinct replay guard errors. Added an interactive procedure with a PowerShell one-liner for recorder/replay exclusion.
 - Seven candidate tests, both Rust formatting and Clippy checks, decoded-pixel verification, TypeScript/Vite build, and the Tauri debug build passed. PowerShell parsed the one-liner without errors. The feasibility report lists the commands and results.
 - Windows desktop confirmation remains pending for live capture, recording isolation, target-observed counts, separate geometry protection and cross-process exclusion. No full product work started.
+
+## RPL-001-FIX3
+
+The actual Tauri regression exercised two synthetic F8 steps, editor save, library save and reopen. The original cancellation reason is unavailable. FIX3 retains the first cancellation cause and exposes library refresh failures. Physical recording, user-driven focus, and the save-after-F10 acceptance sequence remain pending. [FIX3 report](review-artifacts/2026-12-08/RPL-001-FIX3_IMPLEMENTATION_REPORT.md)
+
+## UX-001-FIX2 · 2026-12-10
+
+User-confirmed Windows acceptance: UX-001 and UX-001-FIX passed, including Library persistence after restart. UX-001-FIX2 adds persisted modification-date sorting and a single-OK confirmation for Save All Changes. RPL-001 remains unaccepted. [FIX2 report and remaining desktop checklist](review-artifacts/2026-12-10/UX-001-FIX2_IMPLEMENTATION_REPORT.md)
+
+### 12 December 2026 desktop checkpoint
+
+- User desktop acceptance: UX-001-FIX2 all PASS. Replay TC03, TC04, TC05A and TC06 PASS.
+- TC05B FAIL on repeated tests. The first attempt timed out waiting for foreground (previous line 834). A later attempt passed the exact-count click assertion and timed out waiting for F10 (previous line 875). The final retest also failed. RPL-001 remains open.
+- The updated receiver prompts the tester at each stage and checks hook-observed physical F10, the first cancellation reason, and exact receiver delivery counts. Corrected physical F10 desktop retest and independent review remain pending. See [the verification report](review-artifacts/2026-12-12/RPL-001-TC05B-UI-STATUS_IMPLEMENTATION_REPORT.md).
+
+## RPL-001 and UX-001 closure ? 2026-12-12
+
+- User-confirmed Windows 11 acceptance: TC01A, the corrected TC01B retest, and TC03 through TC12 passed. The accepted results include physical F10 with exactly one additional click and zero F8 events, manual checkpoints, intervention tests and resource cleanup. Earlier failed attempts remain recorded as historical evidence.
+- User-confirmed Windows 11 acceptance: UX-001, FIX, FIX2 and UI-STATUS passed, including Library persistence after restart.
+- Replay remains restricted to the controlled ShowHow receiver. Foreground verification and native dispatch are separate operations, so focus can change between them. Cancellation cannot recall input already accepted by Windows. General application replay remains future work.
+- Milestones: `milestone/rpl-001-controlled-replay` and `milestone/ux-001-workspace-redesign`. RPL-002 has not started.

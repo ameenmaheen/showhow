@@ -57,4 +57,4 @@ The indicator should remain visible without taking focus, and images should cont
 
 For an optional synthetic drop-in target, run `powershell.exe -NoProfile -STA -File .\scripts\fixtures\capture-indicator.ps1 -KeepRunning`. Add `-NoOverlap`, `-Maximized`, or `-CrossEdge` to choose a placement. The native harness test is `live_wgc_excludes_overlapping_indicator_without_display_affinity`.
 
-No dependency, lockfile, ADR, spike source, or Day 1 feasibility evidence changed. The generated review copy and archive live under the ignored `docs/review-artifacts/2026-12-07/` directory.
+No dependency, lockfile, ADR, spike source, or Day 1 feasibility evidence changed. The historical review ZIP remains ignored beside this report.

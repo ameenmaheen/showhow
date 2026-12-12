@@ -29,3 +29,10 @@ sequenceDiagram
         App->>Store: Load and validate record
         App->>Core: Restore valid workflow with new runtime identities
     end
+    opt Confirmed library deletion
+        UI->>App: Confirmed ID and expected stored revision
+        App->>Core: Reserve current clean Idle state
+        App->>Store: Validate ID, lock writer, compare revision, remove record
+        App->>Core: Release reservation and detach deleted saved identity
+        App-->>UI: Remove row and refresh listing
+    end

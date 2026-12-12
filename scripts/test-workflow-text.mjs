@@ -8,6 +8,12 @@ const draft = {
   steps: [{ id: 5, instruction: 'Original first' }, { id: 2, instruction: 'Original second' }],
 };
 
+test('clearing a description sends an explicit empty optional field', () => {
+  const existing = { ...draft, description: 'Old context' };
+  const pending = changeText(undefined, 3, 'description', existing.description, '');
+  assert.deepEqual(prepareTextSave(pending, 3, existing), { type: 'saveText', instructions: [], description: '' });
+});
+
 test('one save prepares all changed fields against stable step identities', () => {
   let pending = changeText(undefined, 3, 'title', draft.title, 'Café');
   pending = changeText(pending, 3, 'description', '', 'Context');

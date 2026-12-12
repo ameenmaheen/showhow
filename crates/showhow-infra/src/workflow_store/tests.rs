@@ -68,6 +68,65 @@ fn workflow(title: &str) -> WorkflowData<ScreenshotAsset> {
 }
 
 #[test]
+fn distinct_saves_and_updates_survive_repository_restart_with_blank_description() {
+    let fixture = Fixture::new();
+    let mut draft = workflow("First recording");
+    draft.description.clear();
+    let first = fixture.repo().save(None, draft.clone()).unwrap();
+    draft.title = "Second recording".into();
+    let second = fixture.repo().save(None, draft.clone()).unwrap();
+    assert_ne!(first.id, second.id);
+    draft.title = "Second recording updated".into();
+    let update = fixture.repo().save(Some(&second), draft).unwrap();
+    assert_eq!(update.id, second.id);
+    assert_eq!(update.revision, second.revision + 1);
+    let reopened = fixture.repo();
+    let rows = reopened.list().unwrap();
+    assert_eq!(rows.len(), 2);
+    let modified = fs::metadata(reopened.path(&update.id))
+        .unwrap()
+        .modified()
+        .unwrap()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    assert_eq!(
+        rows.iter()
+            .find(|row| row.id == update.id)
+            .unwrap()
+            .modified_at_ms,
+        Some(modified)
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row.title.as_deref() == Some("First recording"))
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row.title.as_deref() == Some("Second recording updated"))
+    );
+    assert!(reopened.load(&update.id).unwrap().1.description.is_empty());
+}
+
+#[test]
+fn deletion_checks_saved_revision_and_leaves_neighbor_and_export() {
+    let fixture = Fixture::new();
+    let repo = fixture.repo();
+    let target = repo.save(None, workflow("Delete me")).unwrap();
+    let neighbor = repo.save(None, workflow("Keep me")).unwrap();
+    let export = fixture.0.join("guide.pdf");
+    fs::write(&export, b"synthetic export").unwrap();
+    let updated = repo.save(Some(&target), workflow("Updated")).unwrap();
+    assert_eq!(repo.delete(&target), Err(AppError::STORE_CONFLICT));
+    assert_eq!(repo.load(&updated.id).unwrap().0, updated);
+    repo.delete(&updated).unwrap();
+    let list = repo.list().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, neighbor.id);
+    assert_eq!(fs::read(export).unwrap(), b"synthetic export");
+}
+
+#[test]
 fn round_trip_preserves_order_identity_and_exact_sanitized_pixels() {
     let fixture = Fixture::new();
     let repo = fixture.repo();

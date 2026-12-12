@@ -26,6 +26,8 @@ pub struct SessionCoordinator {
     exporting: bool,
     persisting: bool,
     closing: bool,
+    last_replay_plan: u64,
+    replaying: bool,
     stored: Option<(crate::StoredVersion, u64)>,
     saved_pixels_changed: bool,
     preview_bytes: usize,
@@ -50,6 +52,8 @@ impl Default for SessionCoordinator {
             exporting: false,
             persisting: false,
             closing: false,
+            last_replay_plan: 0,
+            replaying: false,
             stored: None,
             saved_pixels_changed: false,
             preview_bytes: 0,
@@ -85,7 +89,7 @@ impl SessionCoordinator {
         if self.exporting {
             return Err(AppError::EXPORT_BUSY);
         }
-        if self.snapshot.state != SessionState::Idle {
+        if self.replaying || self.snapshot.state != SessionState::Idle {
             return Err(AppError::BUSY);
         }
         if self.snapshot.content_revision != content_revision
@@ -111,6 +115,52 @@ impl SessionCoordinator {
             return Err(AppError::EXPORT_EMPTY);
         }
         Ok(workflow)
+    }
+
+    /// Preview only. Native ownership and approval are separate.
+    pub fn prepare_replay_plan(
+        &mut self,
+        revision: crate::ReplayRevision,
+        target: crate::TargetId,
+    ) -> Result<crate::ReplayPlan, AppError> {
+        let id = self
+            .last_replay_plan
+            .checked_add(1)
+            .ok_or(AppError::INTERNAL)?;
+        let workflow = self.check_export(&crate::ExportRequest {
+            session_id: revision.draft,
+            content_revision: revision.content_revision,
+        })?;
+        let plan = crate::ReplayPlan::new(id, revision, target, workflow);
+        self.last_replay_plan = id;
+        Ok(plan)
+    }
+
+    pub(crate) fn reserve_replay(
+        &mut self,
+        plan: crate::ReplayPlan,
+        id: u64,
+    ) -> Result<crate::ApprovedReplay, AppError> {
+        let draft = self.draft.as_ref().ok_or(AppError::WORKFLOW_UNAVAILABLE)?;
+        let current = crate::ReplayRevision {
+            draft: draft.session_id,
+            content_revision: self.snapshot.content_revision,
+        };
+        self.check_edit(current.draft, current.content_revision)?;
+        if id != self.last_replay_plan {
+            return Err(AppError::STALE);
+        }
+        let approved = plan
+            .approve(id, current)
+            .map_err(|error| error.as_app_error())?;
+        self.replaying = true;
+        self.snapshot.revision += 1;
+        Ok(approved)
+    }
+
+    pub(crate) fn finish_replay(&mut self) {
+        self.replaying = false;
+        self.snapshot.revision += 1;
     }
 
     pub(crate) fn begin_export(
@@ -302,7 +352,7 @@ impl SessionCoordinator {
         if self.exporting {
             return Err(AppError::EXPORT_BUSY);
         }
-        if self.snapshot.state != SessionState::Idle {
+        if self.replaying || self.snapshot.state != SessionState::Idle {
             return Err(AppError::BUSY);
         }
         if self.snapshot.revision != revision {
@@ -544,5 +594,59 @@ mod tests {
         caller_copy.revision += 1;
         assert_ne!(coordinator.snapshot(), caller_copy);
         assert_eq!(coordinator.snapshot(), coordinator.snapshot);
+    }
+
+    #[test]
+    fn replay_reservation_checks_revision_and_excludes_edits_recording_and_storage() {
+        let mut coordinator = SessionCoordinator::default();
+        let session = coordinator.reserve(0, false).unwrap();
+        coordinator.activate(session);
+        let now = Instant::now();
+        coordinator
+            .record(
+                session,
+                now,
+                InputSample {
+                    action: crate::Action::Shortcut {
+                        key: crate::Shortcut::F8,
+                    },
+                    observed_at: now,
+                    target_matches: true,
+                },
+            )
+            .unwrap();
+        coordinator.finish();
+
+        let revision = crate::ReplayRevision {
+            draft: session,
+            content_revision: coordinator.snapshot().content_revision,
+        };
+        let target = crate::TargetId("fixture".into());
+        let old = coordinator
+            .prepare_replay_plan(revision, target.clone())
+            .unwrap();
+        let current = coordinator.prepare_replay_plan(revision, target).unwrap();
+        let old_id = old.id();
+        let current_id = current.id();
+        assert!(matches!(
+            coordinator.reserve_replay(old, old_id),
+            Err(AppError::STALE)
+        ));
+        coordinator.reserve_replay(current, current_id).unwrap();
+        assert!(matches!(
+            coordinator.check_edit(session, revision.content_revision),
+            Err(AppError::BUSY)
+        ));
+        assert!(matches!(
+            coordinator.reserve(coordinator.snapshot().revision, true),
+            Err(AppError::BUSY)
+        ));
+        assert!(coordinator.persistence_status().busy);
+        coordinator.finish_replay();
+        assert!(
+            coordinator
+                .check_edit(session, revision.content_revision)
+                .is_ok()
+        );
     }
 }

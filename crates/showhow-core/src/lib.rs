@@ -11,6 +11,7 @@ pub use package::*;
 mod ports;
 mod recording;
 mod redaction;
+mod replay;
 mod workflow;
 
 pub use capture::{
@@ -24,8 +25,9 @@ pub use error::AppError;
 pub use export::{ExportControl, ExportRequest, ExportSnapshot, ExportStep};
 pub use persistence::*;
 pub use ports::*;
-pub use recording::{ExportLease, RecordingService};
+pub use recording::{ExportLease, RecordingService, ReplayLease};
 pub use redaction::RedactionCommand;
+pub use replay::*;
 pub use workflow::{WorkflowCommand, WorkflowDraft, WorkflowEdit};
 
 use serde::Serialize;

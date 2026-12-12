@@ -1,6 +1,6 @@
 # PST-001-FIX2 implementation report
 
-The user confirmed Windows desktop Batch A passed and Batch B failed. The correction is on `feature/workflow-persistence`, based on PDF-001 commit `007ebda747f172064b4b1229e185b86baa659573`. Independent corrected-source review passed. The user confirmed T03 New recording replacement, T04 Save/Discard/Cancel, T05 Failed startup preserves unsaved work, T06A Redaction persistence, T06B Conflicting-save protection, and T07 Corruption isolation and graceful shutdown passed on FIX2. T07 accepts Continue/Cancel on clean close. Removing that confirmation is deferred to UX-001. See the [final acceptance matrix](../08_TEST_SPECIFICATION.md#pst-001-final-acceptance).
+The user confirmed Windows desktop Batch A passed and Batch B failed. The correction is on `feature/workflow-persistence`, based on PDF-001 commit `007ebda747f172064b4b1229e185b86baa659573`. Independent corrected-source review passed. The user confirmed T03 New recording replacement, T04 Save/Discard/Cancel, T05 Failed startup preserves unsaved work, T06A Redaction persistence, T06B Conflicting-save protection, and T07 Corruption isolation and graceful shutdown passed on FIX2. T07 accepts Continue/Cancel on clean close. Removing that confirmation is deferred to UX-001. See the [final acceptance matrix](../../08_TEST_SPECIFICATION.md#pst-001-final-acceptance).
 
 ## Recording investigation
 

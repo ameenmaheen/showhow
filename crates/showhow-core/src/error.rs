@@ -171,7 +171,7 @@ impl AppError {
         "ShowHow could not complete the operation.",
     );
 
-    const fn new(code: &'static str, message: &'static str) -> Self {
+    pub(crate) const fn new(code: &'static str, message: &'static str) -> Self {
         Self { code, message }
     }
 }

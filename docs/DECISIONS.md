@@ -124,3 +124,23 @@ ADR-001 through ADR-027 remain in force.
 ## PKG-001 approved package decisions
 
 Use a ZIP with Stored entries, a separate versioned manifest and optional lossless PNG files. Export snapshots the revision and current sanitized retained assets, and reuses the staged no-overwrite publication path. A validated in-memory candidate requires confirmation and unsaved-work protection before opening as a new unsaved workflow. Import grants no replay authorization. ADR-001 through ADR-027 and PST-D08 remain in force.
+
+## RPL-001 approved requirements
+
+ADR-001 through ADR-027 remain in force. RPL-D01 through RPL-D08 were approved for RPL-001. The table summarizes the replay decisions from the implementation brief.
+
+| Decision | Requirement |
+| --- | --- |
+| RPL-D01 | Use platform-independent policy and a Windows-only controlled-receiver adapter. |
+| RPL-D02 | Bind an immutable plan to the current workflow revision and selected runtime target. |
+| RPL-D03 | Require one-use plan approval and individual approval for each executable step, regardless of workflow origin. |
+| RPL-D04 | Allow left-click, F8, and manual checkpoints. Block right-click, scroll, and unsupported actions. |
+| RPL-D05 | Use the shared lifecycle and exclusive desktop reservation. Require native F10 independent of the WebView. |
+| RPL-D06 | Validate target, physical client geometry, foreground, DPI, hit-test, and held inputs at dispatch. Never scale coordinates or steal focus. |
+| RPL-D07 | Attempt each action once. Treat partial or uncertain delivery as terminal, and permit only narrowly scoped partial-input cleanup. |
+| RPL-D08 | Require controlled-receiver delivery evidence and preserve the residual focus race as an explicit limitation. Off-target delivery or unexplained extra input blocks acceptance. |
+| RPL-D09 | Latch and stop on intervention during dispatch, target loss, desktop lock or suspend, and detected monitoring failure. Allow ordinary interaction during approvals, focus restoration, manual checkpoints, and pause. Match expected ShowHow input by native metadata and event order. Never suppress ordinary input or resume automatically. |
+
+| RPL-D10 | Use direct Win32 SendInput through the existing windows-sys dependency for the controlled Windows receiver. Check the exact submission count and allow only release-only cleanup for a confirmed partial button or key pair. |
+
+Enigo 0.6.1 collapses zero and partial Windows submissions into one error. Its drop cleanup cannot identify a partially submitted Click operation. RPL-D10 approves the direct Win32 adapter while keeping replay policy independent of Windows.

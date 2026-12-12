@@ -84,12 +84,15 @@ impl FileWorkflowRepository {
         self.root.join(format!("{}.json", id.as_str()))
     }
 
-    fn read(
-        &self,
-        id: &WorkflowId,
-    ) -> Result<(StoredVersion, WorkflowData<EncodedPreview>), AppError> {
+    fn read_record(&self, id: &WorkflowId) -> Result<(Record, Option<u64>), AppError> {
         let file = open_regular(&self.path(id), false)?;
-        if file.metadata().map_err(|_| AppError::STORE_IO)?.len() > FILE_LIMIT {
+        let metadata = file.metadata().map_err(|_| AppError::STORE_IO)?;
+        let modified_at_ms = metadata
+            .modified()
+            .ok()
+            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|duration| u64::try_from(duration.as_millis()).ok());
+        if metadata.len() > FILE_LIMIT {
             return Err(AppError::STORE_INVALID);
         }
         let mut bytes = Vec::new();
@@ -109,6 +112,14 @@ impl FileWorkflowRepository {
             return Err(AppError::STORE_INVALID);
         }
         record.workflow.validate()?;
+        Ok((record, modified_at_ms))
+    }
+
+    fn read(
+        &self,
+        id: &WorkflowId,
+    ) -> Result<(StoredVersion, WorkflowData<EncodedPreview>), AppError> {
+        let (record, _) = self.read_record(id)?;
         let mut raw = 0;
         let mut thumbs = 0;
         let workflow = record.workflow.map_images(|image| {
@@ -209,20 +220,36 @@ impl FileWorkflowRepository {
 }
 
 impl WorkflowRepository for FileWorkflowRepository {
+    fn delete(&self, version: &StoredVersion) -> Result<(), AppError> {
+        self.ensure_root()?;
+        let lock = open_regular(&self.root.join(".writer-lock"), true)?;
+        lock.try_lock().map_err(|error| match error {
+            std::fs::TryLockError::WouldBlock => AppError::STORE_BUSY,
+            std::fs::TryLockError::Error(_) => AppError::STORE_IO,
+        })?;
+        let (actual, _) = self.read(&version.id)?;
+        if &actual != version {
+            return Err(AppError::STORE_CONFLICT);
+        }
+        std::fs::remove_file(self.path(&version.id)).map_err(|_| AppError::STORE_IO)
+    }
+
     fn list(&self) -> Result<Vec<LibraryEntry>, AppError> {
         self.ensure_root()?;
         self.ids()?
             .into_iter()
             .map(|id| {
-                Ok(match self.read(&id) {
-                    Ok((version, data)) => LibraryEntry {
+                Ok(match self.read_record(&id) {
+                    Ok((record, modified_at_ms)) => LibraryEntry {
                         id,
-                        title: Some(data.title),
-                        revision: Some(version.revision),
+                        modified_at_ms,
+                        title: Some(record.workflow.title),
+                        revision: Some(record.revision),
                         error: None,
                     },
                     Err(error) => LibraryEntry {
                         id,
+                        modified_at_ms: None,
                         title: None,
                         revision: None,
                         error: Some(error),

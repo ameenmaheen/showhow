@@ -42,7 +42,7 @@ The user passed basic recording, draft preservation and replacement, indicator, 
 
 ### Targeted reproduction procedure
 
-Use an interactive standard-user PowerShell. Recreate the harmless WinForms target from the [original REC-001 procedure](REC-001_IMPLEMENTATION_REPORT.md#interactive-windows-11-acceptance) as needed.
+Use an interactive standard-user PowerShell. Recreate the harmless WinForms target from the [original REC-001 procedure](../2026-12-03/REC-001_IMPLEMENTATION_REPORT.md#interactive-windows-11-acceptance) as needed.
 
 ```powershell
 Set-Location 'C:\Users\ameen\Documents\Workspace\ShowHow-bootstrap\ShowHow'

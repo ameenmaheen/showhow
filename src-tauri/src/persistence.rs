@@ -102,6 +102,35 @@ pub async fn list_workflows(library: State<'_, Library>) -> Result<Vec<LibraryEn
 }
 
 #[tauri::command]
+pub async fn delete_workflow(
+    app: State<'_, AppState>,
+    library: State<'_, Library>,
+    id: String,
+    stored_revision: u64,
+    revision: u64,
+    confirmed: bool,
+) -> Result<(), AppError> {
+    if !confirmed {
+        return Err(AppError::STORE_DIRTY);
+    }
+    let id = WorkflowId::parse(id)?;
+    let service = service(&app)?;
+    let repository = repository(&library)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        service.delete_saved_workflow(
+            repository.as_ref(),
+            revision,
+            &showhow_core::StoredVersion {
+                id,
+                revision: stored_revision,
+            },
+        )
+    })
+    .await
+    .map_err(|_| AppError::INTERNAL)?
+}
+
+#[tauri::command]
 pub async fn save_workflow(
     app: State<'_, AppState>,
     library: State<'_, Library>,

@@ -65,7 +65,10 @@ secrets.local.*
 recordings/
 local-data/
 
-/docs/review-artifacts/
+/docs/review-artifacts/**
+!/docs/review-artifacts/**/
+!/docs/review-artifacts/**/*.md
+/docs/review-artifacts/**/*.zip
 
 # Logs and temporary files
 *.log

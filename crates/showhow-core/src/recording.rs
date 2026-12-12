@@ -57,6 +57,14 @@ pub struct ExportLease {
     snapshot: crate::ExportSnapshot,
 }
 
+pub struct ReplayLease(Arc<Shared>);
+
+impl Drop for ReplayLease {
+    fn drop(&mut self) {
+        lock(&self.0.coordinator).finish_replay();
+    }
+}
+
 impl ExportLease {
     pub fn snapshot(&self) -> &crate::ExportSnapshot {
         &self.snapshot
@@ -84,6 +92,38 @@ impl Drop for PersistenceLease<'_> {
 }
 
 impl RecordingService {
+    pub fn delete_saved_workflow(
+        &self,
+        repository: &dyn crate::WorkflowRepository,
+        revision: u64,
+        version: &crate::StoredVersion,
+    ) -> Result<(), AppError> {
+        let coordinator = &self.shared.coordinator;
+        {
+            let mut state = lock(coordinator);
+            state.begin_persistence(revision, true, false)?;
+        }
+        let _lease = PersistenceLease(coordinator);
+        repository.delete(version)?;
+        lock(coordinator).publish_deleted(&version.id);
+        Ok(())
+    }
+    pub fn prepare_replay_plan(
+        &self,
+        revision: crate::ReplayRevision,
+        target: TargetId,
+    ) -> Result<crate::ReplayPlan, AppError> {
+        lock(&self.shared.coordinator).prepare_replay_plan(revision, target)
+    }
+
+    pub fn reserve_replay(
+        &self,
+        plan: crate::ReplayPlan,
+        id: u64,
+    ) -> Result<(crate::ApprovedReplay, ReplayLease), AppError> {
+        let approved = lock(&self.shared.coordinator).reserve_replay(plan, id)?;
+        Ok((approved, ReplayLease(Arc::clone(&self.shared))))
+    }
     pub fn persistence_status(&self) -> crate::PersistenceStatus {
         lock(&self.shared.coordinator).persistence_status()
     }

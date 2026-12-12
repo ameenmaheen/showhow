@@ -3,7 +3,7 @@ import { useFoundation } from './useFoundation';
 
 const labels: Record<keyof PlatformCapabilities, string> = {
   recording: 'Recording',
-  replay: 'Replay',
+  replay: 'Replay (controlled receiver)',
   screenshotCapture: 'Screenshot capture',
   redaction: 'Redaction',
   pdfExport: 'PDF export',
@@ -44,7 +44,7 @@ export function Home({ session, connectionError }: { session?: SessionSnapshot; 
               <div><dt>Version</dt><dd>{view.app.name} {view.app.version}</dd></div>
               <div><dt>Platform</dt><dd>{view.app.platform === 'windows' ? 'Windows' : view.app.platform}</dd></div>
               <div><dt>CPU architecture</dt><dd>{view.app.architecture}</dd></div>
-              <div><dt>Session</dt><dd className="session">{connectionError ? 'Status unavailable' : session ? `${session.state} · revision ${session.revision}` : 'Loading'}</dd></div>
+              <div><dt>Recording session</dt><dd className="session">{connectionError ? 'Status unavailable' : session ? `${session.state} · revision ${session.revision}` : 'Loading'}</dd></div>
             </dl>
           </section>
           <section className="panel" aria-labelledby="capabilities-heading">

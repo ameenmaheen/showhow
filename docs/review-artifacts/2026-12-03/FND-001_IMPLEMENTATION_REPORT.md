@@ -86,7 +86,7 @@ The platform fallback was tested as an adapter on Windows. A Linux desktop build
 
 ## Documentation and diagrams
 
-The 27 ADRs and 15 editable Mermaid sources are present. Architecture and design documents link to the diagram files. The status and arrow directions are identified in the diagrams or the surrounding documentation. No local Mermaid CLI or cached renderer was available. SVG rendering and renderer-backed syntax validation remain pending. See the [design](../06_SOFTWARE_DESIGN.md), [interface](../07_INTERFACE_SPECIFICATION.md), [test specification](../08_TEST_SPECIFICATION.md), and [learning guide](../learning/01_PRODUCTION_FOUNDATION.md).
+The 27 ADRs and 15 editable Mermaid sources are present. Architecture and design documents link to the diagram files. The status and arrow directions are identified in the diagrams or the surrounding documentation. No local Mermaid CLI or cached renderer was available. SVG rendering and renderer-backed syntax validation remain pending. See the [design](../../06_SOFTWARE_DESIGN.md), [interface](../../07_INTERFACE_SPECIFICATION.md), [test specification](../../08_TEST_SPECIFICATION.md), and [learning guide](../../learning/01_PRODUCTION_FOUNDATION.md).
 
 ## Known limitations and risks
 

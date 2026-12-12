@@ -1,6 +1,8 @@
 //! Operating-system adapters for ports defined by showhow-core.
 
-use showhow_core::{CapabilityStatus, PlatformCapabilities, PlatformInfo};
+use showhow_core::PlatformInfo;
+#[cfg(any(not(windows), test))]
+use showhow_core::{CapabilityStatus, PlatformCapabilities};
 
 #[cfg(any(not(windows), test))]
 mod unsupported;
@@ -8,7 +10,7 @@ mod unsupported;
 mod windows;
 
 #[cfg(windows)]
-pub use windows::{WindowsRecording, WindowsSessionLock};
+pub use windows::{RECEIVER_TARGET, WindowsRecording, WindowsReplay, WindowsSessionLock};
 
 pub fn current_platform() -> Box<dyn PlatformInfo> {
     #[cfg(windows)]
@@ -19,6 +21,7 @@ pub fn current_platform() -> Box<dyn PlatformInfo> {
     Box::new(platform)
 }
 
+#[cfg(any(not(windows), test))]
 fn capability_report(native: CapabilityStatus) -> PlatformCapabilities {
     PlatformCapabilities {
         recording: native,
@@ -44,7 +47,7 @@ mod tests {
         assert_eq!(capabilities.screenshot_capture, CapabilityStatus::Available);
         assert_eq!(capabilities.redaction, CapabilityStatus::Available);
         assert_eq!(capabilities.pdf_export, CapabilityStatus::Available);
-        assert_eq!(capabilities.replay, CapabilityStatus::NotImplemented);
+        assert_eq!(capabilities.replay, CapabilityStatus::Available);
         assert_eq!(capabilities.workflow_import, CapabilityStatus::Available);
     }
 

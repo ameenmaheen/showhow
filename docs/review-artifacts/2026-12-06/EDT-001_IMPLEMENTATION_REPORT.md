@@ -58,7 +58,7 @@ $exe = (Resolve-Path '.\target\debug\showhow-app.exe').Path
 $app = Start-Process -FilePath $exe -PassThru
 ```
 
-In another `powershell.exe -NoProfile -STA` window, use the [CAP-001 green/blue WinForms fixture](CAP-001_IMPLEMENTATION_REPORT.md#windows-11-interactive-acceptance). If the monitor has room, set the fixture's `ClientSize` to `[Drawing.Size]::new(900, 500)` before showing it, so the retained image can be larger than its thumbnail. Keep its window away from the recording indicator.
+In another `powershell.exe -NoProfile -STA` window, use the [CAP-001 green/blue WinForms fixture](../2026-12-05/CAP-001_IMPLEMENTATION_REPORT.md#windows-11-interactive-acceptance). If the monitor has room, set the fixture's `ClientSize` to `[Drawing.Size]::new(900, 500)` before showing it, so the retained image can be larger than its thumbnail. Keep its window away from the recording indicator.
 
 1. In Recording, discover and select the fixture, enable screenshots and start. Click **Change to GREEN**, wait one second, then press F8 and wait another second. Stop with F9. Verify Workflow review has two recorded steps and matching green and blue previews. Check the displayed retained image dimensions.
 2. Enter a workflow title and description, then select **Save workflow details**. Edit the first instruction and select **Save instruction**. Switch to Home and back and check all saved changes remain in memory.

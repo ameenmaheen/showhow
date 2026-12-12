@@ -82,8 +82,28 @@ export function RedactionSurface({ url, controls, cancel }: {
   const hasArea = selection && selection.start.x !== selection.end.x && selection.start.y !== selection.end.y;
   return (
     <div className="redaction-editor">
-      <p>Drag over the area to remove. Applying redaction permanently replaces those pixels with black. There is no undo.</p>
-      <div ref={stage} className="redaction-stage" onPointerDown={start}
+      <p>Drag over the area to remove, or focus the screenshot and use the arrow keys. Hold Shift to resize the selection.
+        Applying redaction permanently replaces those pixels with black. There is no undo.</p>
+      <div ref={stage} className="redaction-stage" tabIndex={controls.disabled ? -1 : 0}
+        aria-label="Screenshot selection. Arrow keys move. Shift and arrow keys resize."
+        onKeyDown={(event) => {
+          const dx = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+          const dy = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
+          if (controls.disabled || dragging || (!dx && !dy)) return;
+          event.preventDefault();
+          const { width, height } = event.currentTarget.getBoundingClientRect();
+          const viewport = { width, height };
+          const { left, top, right, bottom } = imageBounds(controls.width, controls.height, viewport);
+          const sx = Math.min(selection?.start.x ?? left + (right - left) / 3, selection?.end.x ?? right);
+          const sy = Math.min(selection?.start.y ?? top + (bottom - top) / 3, selection?.end.y ?? bottom);
+          const ex = Math.max(selection?.start.x ?? left, selection?.end.x ?? left + (right - left) * 2 / 3);
+          const ey = Math.max(selection?.start.y ?? top, selection?.end.y ?? top + (bottom - top) * 2 / 3);
+          const x = Math.max(left - sx, Math.min(right - ex, dx * 8));
+          const y = Math.max(top - sy, Math.min(bottom - ey, dy * 8));
+          setSelection(event.shiftKey
+            ? { viewport, start: { x: sx, y: sy }, end: { x: Math.max(sx, Math.min(right, ex + dx * 8)), y: Math.max(sy, Math.min(bottom, ey + dy * 8)) } }
+            : { viewport, start: { x: sx + x, y: sy + y }, end: { x: ex + x, y: ey + y } });
+        }} onPointerDown={start}
         onPointerMove={(event) => update(event, false)} onPointerUp={(event) => update(event, true)}
         onPointerCancel={(event) => { if (drag.current?.pointer === event.pointerId) clear(); }}
         onLostPointerCapture={(event) => { if (drag.current?.pointer === event.pointerId) clear(); }}>

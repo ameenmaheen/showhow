@@ -2,6 +2,8 @@
 
 ## Implemented commands
 
+UX-001 adds `delete_workflow` for the trusted local main WebView. It requires an explicit confirmation flag, a validated library workflow ID, stored revision and current coordinator revision. Paths and export destinations are absent from the request. The backend rejects conflicting operations and stale versions.
+
 Foundation commands take no arguments. Recording requests are listed below. Rust DTO fields use snake_case and Serde writes camelCase on the wire. The local `main` WebView has the foundation and recording command grants plus event listen and unlisten. Remote origins have no capability entry. Startup restricts navigation to the bundled origin and denies new WebView windows. Bundled assets and the Tauri IPC transport are allowlisted by the CSP.
 
 | Command | Response |
@@ -29,6 +31,12 @@ Implemented notifications target the local main WebView. `showhow:session-change
 
 FIX3 adds bounded camelCase capture failure reasons for target identity, foreground, outer window, DWM frame, client, monitor and DPI validation, geometry change, indicator isolation, XCap target and bounds, and captured frame dimensions. The review UI displays the reason code alongside a short message. No diagnostic contains window handles, titles, coordinates, process details, captured pixels, or native error strings.
 
+## Implemented replay commands
+
+The `get_replay_status` error remains an application error with a stable code. Delivery diagnostics distinguish rejected submission, partial submission, hook deadline, receiver deadline, and unexpected receiver events. The response contains no native tag values or raw input.
+
+RPL-001 implements `prepare_replay`, `approve_replay`, `approve_replay_step`, `get_replay_status`, `pause_replay`, `resume_replay`, and `cancel_replay`. Preparation accepts the current draft and content revision and the single controlled receiver selector. Plan approval consumes a server-owned plan ID. Step approval uses the current plan ID, step ID and version. The bounded asynchronous worker publishes `showhow:replay-progress` to the main WebView, and polling the status command recovers missed notifications. The worker and backend enforce all checks.
+
 ## Planned command contracts
 
 The names and payload outlines below describe future work. IDs are opaque, paths are mediated by approved storage or dialog flows, and commands that mutate state will validate input and recheck lifecycle and policy in Rust.
@@ -36,8 +44,6 @@ The names and payload outlines below describe future work. IDs are opaque, paths
 | Planned commands | Contract outline |
 | --- | --- |
 | `redact_screenshot` | Validate workflow revision, screenshot ID and image-space rectangles; cover the full selected regions |
-| `prepare_replay`, `approve_replay`, `approve_replay_step` | Preview validated actions and target; bind explicit session and individual approvals to their plan and revision |
-| `pause_replay`, `resume_replay`, `cancel_replay` | Use current session identity and revision; resume only after revalidation; cancellation is cooperative |
 
 ## Planned events
 
@@ -88,3 +94,5 @@ These commands are local-only and accept no filesystem paths.
 - apply_package_review accepts the matching ID, current runtime revision and explicit discard flag. A dirty draft requires Save or Discard through the existing modal. The result is an independent unsaved workflow.
 
 These commands accept no renderer-supplied file paths or replay authority.
+
+Library entries now expose nullable modifiedAtMs as milliseconds since Unix epoch from the saved record file. Unknown timestamps sort after known ones for both date orders. Save acknowledgements without a refreshed listing show no fabricated timestamp.

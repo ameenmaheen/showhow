@@ -1,13 +1,25 @@
-stateDiagram-v2
+﻿stateDiagram-v2
     [*] --> Idle
-    note right of Idle
-        Planned replay lifecycle
+    Idle --> Prepared: Preview current workflow revision
+    Prepared --> Starting: One-use plan approval and reservation
+    Prepared --> Idle: Cancel or stale plan
+    Starting --> Waiting: Desktop lease, receiver and monitor ready
+    Starting --> Stopping: Initialization error
+    Waiting --> Focusing: Approve executable step
+    Waiting --> Waiting: Approve manual checkpoint
+    Focusing --> Dispatching: Receiver in foreground and guards pass
+    Dispatching --> Waiting: Exact receiver delivery confirmed
+    Dispatching --> Stopping: Final step, intervention or uncertain delivery
+    Waiting --> Paused: Pause
+    Focusing --> Paused: Pause and retire pending step approval
+    Paused --> Waiting: Resume with fresh step approval
+    Waiting --> Stopping: Cancel, F10 or terminal native event
+    Focusing --> Stopping: Focus expiry, cancel or terminal native event
+    Paused --> Stopping: Cancel, F10 or terminal native event
+    Focusing --> Stopping: Display change or unverifiable display path
+    Waiting --> Stopping: Display change even with unchanged receiver geometry
+    Stopping --> Idle: Receiver and ownership released
+    note right of Waiting
+        Shared toolbar shows current replay status on all pages.
+        A failed status read retains the last known plan for Stop.
     end note
-    Idle --> AwaitingApproval: Prepare preview
-    AwaitingApproval --> Replaying: Explicit approval
-    AwaitingApproval --> Idle: Declined or cancelled
-    Replaying --> Paused: Pause
-    Paused --> Replaying: Resume after revalidation
-    Replaying --> Stopping: Complete, cancel, mismatch or error
-    Paused --> Stopping: Cancel or emergency stop
-    Stopping --> Idle: Cleanup complete

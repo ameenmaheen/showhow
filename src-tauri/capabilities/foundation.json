@@ -20,6 +20,7 @@
     "allow-export-pdf",
     "allow-get-persistence-status",
     "allow-list-workflows",
+    "allow-delete-workflow",
     "allow-load-workflow",
     "allow-save-workflow",
     "allow-resolve-window-close",
@@ -30,6 +31,13 @@
     "allow-apply-package-review",
     "allow-cancel-pdf-export",
     "allow-get-screenshot-preview",
+    "allow-prepare-replay",
+    "allow-approve-replay",
+    "allow-approve-replay-step",
+    "allow-pause-replay",
+    "allow-resume-replay",
+    "allow-cancel-replay",
+    "allow-get-replay-status",
     "core:event:allow-listen",
     "core:event:allow-unlisten"
   ]

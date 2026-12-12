@@ -10,11 +10,11 @@ impl PlatformInfo for WindowsPlatform {
     fn capabilities(&self) -> PlatformCapabilities {
         PlatformCapabilities {
             recording: CapabilityStatus::Available,
+            replay: CapabilityStatus::Available,
             screenshot_capture: CapabilityStatus::Available,
             redaction: CapabilityStatus::Available,
             pdf_export: CapabilityStatus::Available,
             workflow_import: CapabilityStatus::Available,
-            ..super::capability_report(CapabilityStatus::NotImplemented)
         }
     }
 }
@@ -24,6 +24,8 @@ mod catalog;
 mod exclusion;
 mod indicator;
 mod input;
+mod replay;
 
 pub use catalog::WindowsRecording;
 pub use exclusion::WindowsSessionLock;
+pub use replay::{RECEIVER_TARGET, WindowsReplay};

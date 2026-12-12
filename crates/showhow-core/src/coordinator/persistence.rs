@@ -22,7 +22,7 @@ impl SessionCoordinator {
                 .draft
                 .as_ref()
                 .is_some_and(|draft| !draft.actions.is_empty());
-        let busy = self.persisting || self.exporting || self.closing;
+        let busy = self.persisting || self.exporting || self.closing || self.replaying;
         let idle = self.snapshot.state == SessionState::Idle;
         PersistenceStatus {
             state: self.snapshot.state,
@@ -65,12 +65,24 @@ impl SessionCoordinator {
         self.persisting = false;
     }
 
+    pub(crate) fn publish_deleted(&mut self, id: &crate::WorkflowId) {
+        if self
+            .stored
+            .as_ref()
+            .is_some_and(|(version, _)| &version.id == id)
+        {
+            self.stored = None;
+            self.saved_pixels_changed = false;
+            self.snapshot.revision += 1;
+        }
+    }
+
     pub(crate) fn prepare_close(&mut self, revision: u64, discard: bool) -> Result<(), AppError> {
         let status = self.persistence_status();
         if status.revision != revision {
             return Err(AppError::STALE);
         }
-        if self.persisting {
+        if self.persisting || self.replaying {
             return Err(AppError::STORE_BUSY);
         }
         if status.dirty && !discard {

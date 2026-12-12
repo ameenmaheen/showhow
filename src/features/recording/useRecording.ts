@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  getPersistenceStatus, listWorkflows, saveWorkflow, loadWorkflow, onWindowCloseRequest, resolveWindowClose, requestConfirmationAttention,
+  getPersistenceStatus, listWorkflows, saveWorkflow, deleteWorkflow, loadWorkflow, onWindowCloseRequest, resolveWindowClose, requestConfirmationAttention,
   applyPackage, discardPackage, inspectPackage, exportPackage,
   cancelPdfExport, exportPdf, discoverRecordingTargets, editWorkflow, getRecordingDraft, getSessionState, onRecordingChange,
   pauseRecording, redactScreenshot, resumeRecording, startRecording, stopRecording,
@@ -32,6 +32,10 @@ export function useRecording() {
   const intents = useRef(new IntentQueue());
   const [persistence, setPersistence] = useState<PersistenceStatus>();
   const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const [openedWorkflow, setOpenedWorkflow] = useState(0);
+  const [saveNotice, setSaveNotice] = useState('');
+  const [appliedNotice, setAppliedNotice] = useState(false);
+  const libraryRequest = useRef(0);
   const [targets, setTargets] = useState<RecordingTarget[]>([]);
   const [selected, select] = useState('');
   const [screenshots, setScreenshots] = useState(false);
@@ -39,6 +43,7 @@ export function useRecording() {
   const [pendingText, setPendingText] = useState<PendingText>();
   const [manualText, setManualText] = useState('');
   const [saveStatus, setSaveStatus] = useState<SaveStatus>({ state: 'idle' });
+  const [savingToLibrary, setSavingToLibrary] = useState(false);
   const hasPendingEdits = !!pendingText || manualText.length > 0;
   const [error, setError] = useState('');
   const [connectionError, setConnectionError] = useState(false);
@@ -77,15 +82,19 @@ export function useRecording() {
       }, 2000);
       try {
         const next = await getSessionState();
-        if (disposed || !accept(next)) return;
+        if (disposed) return;
+        window.clearTimeout(healthTimer);
+        setConnectionError(false);
+        if (!accept(next)) return;
         const key = `${next.revision}:${next.actionCount ?? 0}:${next.contentRevision ?? 0}`;
         if (key !== draftKey) {
-          const found = await getRecordingDraft();
-          if (!disposed && applyReview(found)) {
-            draftKey = `${found.snapshot.revision}:${found.snapshot.actionCount ?? 0}:${found.snapshot.contentRevision ?? 0}`;
-          }
+          try {
+            const found = await getRecordingDraft();
+            if (!disposed && applyReview(found)) {
+              draftKey = `${found.snapshot.revision}:${found.snapshot.actionCount ?? 0}:${found.snapshot.contentRevision ?? 0}`;
+            }
+          } catch { /* Retry the draft independently on the next poll. */ }
         }
-        if (!disposed) setConnectionError(false);
         try {
           const status = await getPersistenceStatus();
           if (!disposed) setPersistence((current) => !current || status.revision >= current.revision ? status : current);
@@ -110,8 +119,12 @@ export function useRecording() {
       if (disposed) unlisten();
       else unsubscribeClose = unlisten;
     }).catch(() => setError('ShowHow could not attach its window close handler.'));
-    void listWorkflows().then((entries) => { if (!disposed) setLibrary(entries); })
-      .catch((failure) => { if (!disposed) setError(errorMessage(failure)); });
+    const libraryVersion = ++libraryRequest.current;
+    void listWorkflows().then((entries) => {
+      if (!disposed && libraryRequest.current === libraryVersion) setLibrary(entries);
+    }).catch((failure) => {
+      if (!disposed && libraryRequest.current === libraryVersion) setError(errorMessage(failure));
+    });
     return () => {
       disposed = true;
       window.clearInterval(timer);
@@ -226,6 +239,7 @@ export function useRecording() {
       setPersistence(await (next.type === 'open'
         ? loadWorkflow(next.id, status.revision, discard)
         : applyPackage(next.candidate.id, status.revision, discard)));
+      if (next.type === 'open') setOpenedWorkflow((value) => value + 1);
       discardAttempt.current = undefined;
       clearPendingText();
       try {
@@ -286,11 +300,35 @@ export function useRecording() {
   }
 
   function refreshLibrary() {
-    return request(async () => { setLibrary(await listWorkflows()); });
+    return request(async () => {
+      libraryRequest.current++;
+      setLibrary(await listWorkflows());
+    });
   }
 
   function saveToLibrary() {
-    return request(async () => { await persistCurrent(); });
+    return request(async () => {
+      setSavingToLibrary(true);
+      try {
+        const status = await persistCurrent();
+        if (status.stored) setSaveNotice('Workflow saved to the local Library.');
+      } finally {
+        setSavingToLibrary(false);
+      }
+    });
+  }
+
+  function removeSaved(id: string, storedRevision: number) {
+    return request(async () => {
+      if (hasPendingEdits) throw new Error('Apply or discard pending edits before deleting.');
+      const current = await getPersistenceStatus();
+      await deleteWorkflow(id, storedRevision, current.revision);
+      libraryRequest.current++;
+      setLibrary((entries) => entries.filter((entry) => entry.id !== id));
+      setPersistence(await getPersistenceStatus());
+      try { setLibrary(await listWorkflows()); }
+      catch { setError('Workflow deleted, but the library could not refresh. Choose Refresh library to try again.'); }
+    });
   }
 
   async function persistCurrent(expectedRevision?: number) {
@@ -314,10 +352,20 @@ export function useRecording() {
       throw failure;
     }
     setPersistence(status);
+    const saved = status.stored;
+    if (saved) {
+      const entry = { ...saved, title: edits?.title ?? workflow.title, error: null, modifiedAtMs: null };
+      setLibrary((entries) => [entry, ...entries.filter((row) => row.id !== saved.id)]);
+    }
     clearPendingText();
     if (intents.current.current) setIntentStatus(status);
     // Listing is independent of a successful publication.
-    void listWorkflows().then(setLibrary).catch(() => {});
+    try {
+      libraryRequest.current++;
+      setLibrary(await listWorkflows());
+    } catch {
+      setError('Workflow saved, but the library could not refresh. Choose Refresh library to try again.');
+    }
     return status;
   }
 
@@ -328,7 +376,7 @@ export function useRecording() {
   function control(kind: keyof typeof controls) {
     return request(async () => {
       const current = latest.current;
-      if (current?.sessionId && !connectionError) {
+      if (current?.sessionId && (!connectionError || kind === 'stop')) {
         accept(await controls[kind]({ sessionId: current.sessionId, revision: current.revision }));
       }
     });
@@ -384,6 +432,7 @@ export function useRecording() {
       if (change) applyReview(await editWorkflow({ sessionId, contentRevision: review.contentRevision, edit: change }));
       setPendingText((current) => current === pendingText ? undefined : current);
       setSaveStatus({ state: 'saved' });
+      setAppliedNotice(true);
     } catch (failure) {
       setSaveStatus({ state: 'failed', message: errorMessage(failure) });
     } finally {
@@ -491,7 +540,10 @@ export function useRecording() {
     targets, selected, select: choose, busy, error, connectionError, refresh, start, control, edit, redact,
     exportWorkflowPdf, exportWorkflowPackage, importFromPackage, cancelExport, pdfRunning, pdfProgress, pdfCancellable,
     textEditor: { pendingText, saveStatus, saveAll, updateText, discardText, manualText, setManualText, hasPendingEdits },
-    confirmation, intent, intentStatus, intentProgress, resolveIntent, persistence, library, saveToLibrary, openFromLibrary, refreshLibrary,
+    confirmation, intent, intentStatus, intentProgress, resolveIntent, persistence, library, saveToLibrary, savingToLibrary, openFromLibrary, refreshLibrary, removeSaved,
+    dismissError: () => setError(''), openedWorkflow, saveNotice,
+    dismissSaveNotice: () => setSaveNotice(''), appliedNotice,
+    dismissAppliedNotice: () => setAppliedNotice(false),
     screenshots, changeScreenshots: setScreenshots,
   };
 }
