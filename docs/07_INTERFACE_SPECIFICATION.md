@@ -96,3 +96,10 @@ These commands are local-only and accept no filesystem paths.
 These commands accept no renderer-supplied file paths or replay authority.
 
 Library entries now expose nullable modifiedAtMs as milliseconds since Unix epoch from the saved record file. Unknown timestamps sort after known ones for both date orders. Save acknowledgements without a refreshed listing show no fabricated timestamp.
+
+## RPL-002A target and outcome IPC
+
+- `discover_replay_targets` returns qualified external window selectors and display names. A refresh invalidates previous selectors.
+- `prepare_replay` accepts the controlled receiver or a current external selector. The window identity and profile remain backend-owned. Plan and step approval keep their existing revision semantics.
+- `confirm_replay_outcome` accepts a plan ID, step ID and version in `confirmation`, plus the user's boolean `confirmed`. A false value stops the run as uncertain. This command never dispatches input.
+- Replay status adds `external`, phase `awaitingOutcome`, an optional `confirmation`, and outcome values `submittedAndObserved`, `userConfirmed`, and `failedOrUncertain`. The existing progress event and periodic status reads carry the same fields.

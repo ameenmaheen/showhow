@@ -419,3 +419,95 @@ fn package_import_checks_revision_and_dirty_state_and_never_starts_input() {
     assert!(!fake.leased.load(Ordering::Acquire));
     assert_eq!(repository.load(&version.id).unwrap().0, *version);
 }
+
+#[test]
+fn external_replay_requires_fresh_plan_after_library_load_and_package_import() {
+    use crate::{
+        ReplayDispatch, ReplayError, ReplayInput, ReplayIntervention, ReplayRevision, ReplayState,
+    };
+
+    #[derive(Default)]
+    struct Observer(usize);
+    impl ReplayDispatch for Observer {
+        fn dispatch_once(
+            &mut self,
+            target: &TargetId,
+            input: ReplayInput,
+            _: &ReplayIntervention,
+        ) -> Result<(), ReplayError> {
+            assert_eq!(target.0, "qualified-fixture");
+            assert_eq!(input, ReplayInput::F8);
+            self.0 += 1;
+            Ok(())
+        }
+    }
+
+    let (service, fake) = setup();
+    completed_draft(&service, &fake);
+    let repository = Repository {
+        stored: Mutex::new(None),
+        on_save: &|| Ok(()),
+        fail_load: AtomicBool::new(false),
+    };
+    let prepare = || {
+        let snapshot = service.snapshot();
+        service
+            .prepare_replay_plan(
+                ReplayRevision {
+                    draft: service.draft().unwrap().session_id,
+                    content_revision: snapshot.content_revision,
+                },
+                TargetId("qualified-fixture".into()),
+            )
+            .unwrap()
+            .for_external_target()
+    };
+
+    let mut previous_confirmation = None;
+    let mut observer = Observer::default();
+    for origin in 0..3 {
+        let plan = prepare();
+        let id = plan.id();
+        let (mut replay, lease) = service.reserve_replay(plan, id).unwrap();
+        let latch = ReplayIntervention::default();
+        replay
+            .approve_step(replay.next_approval().unwrap(), &mut observer, &latch)
+            .unwrap();
+        let token = replay.outcome_confirmation().unwrap();
+        if let Some(stale) = previous_confirmation {
+            assert_eq!(
+                replay.confirm_outcome(stale, &latch),
+                Err(ReplayError::Stale)
+            );
+        }
+        replay.confirm_outcome(token, &latch).unwrap();
+        assert_eq!(replay.state(), ReplayState::Complete);
+        previous_confirmation = Some(token);
+        drop(lease);
+        let current = service.persistence_status();
+        if origin == 0 {
+            let saved = service
+                .save_workflow(
+                    &repository,
+                    current.revision,
+                    current.content_revision,
+                    None,
+                )
+                .unwrap();
+            service
+                .load_workflow(
+                    &repository,
+                    &saved.stored.unwrap().id,
+                    saved.revision,
+                    false,
+                )
+                .unwrap();
+        } else if origin == 1 {
+            let (_, package) = repository.load(&current.stored.unwrap().id).unwrap();
+            service
+                .import_package(current.revision, false, package)
+                .unwrap();
+        }
+    }
+    assert_eq!(observer.0, 3);
+}

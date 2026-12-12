@@ -76,3 +76,7 @@ Core owns the portable manifest and workflow rules. Infrastructure validates and
 FIX3 permits a nonempty intersection between the verified DWM frame and its associated monitor. WGC still captures the exact external HWND at the verified frame dimensions. Pixels outside that monitor are set to opaque black without rebasing frame coordinates. A disjoint monitor, unstable geometry, or disagreement with XCap still rejects the capture.
 
 The Windows adapter allows the status popup to overlap the selected target when it can establish that the indicator is an independent, unowned ShowHow root and the target is an external foreground root. The pinned XCap WGC path captures the selected HWND's surface. The capture boundary comes from the window item and verified topology. Display affinity is an additional desktop-tool preference. Pointer admission still excludes the actual indicator rectangle.
+
+## RPL-002A attended external replay
+
+The Windows adapter adds a replay-specific target catalog beside recording. Tauri binds a resolved target to the immutable core plan and keeps that binding private. The external worker retains a process handle and watches window destruction while using its own hidden notification window. The core advances a submitted external input only after the user confirms its effect. Controlled-receiver delivery continues to require tagged receipt. The initial external profile covers one standard-user desktop Excel worksheet on a single display, with desktop qualification pending.

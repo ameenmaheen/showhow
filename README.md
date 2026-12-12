@@ -19,3 +19,7 @@ Accepted RPL-001 provides attended replay to a controlled ShowHow receiver on Wi
 - [Software design](docs/06_SOFTWARE_DESIGN.md), [IPC contracts](docs/07_INTERFACE_SPECIFICATION.md), and [test specification](docs/08_TEST_SPECIFICATION.md)
 - [Progress](docs/PROGRESS.md) and [Day 1 feasibility evidence](docs/FEASIBILITY_REPORT.md)
 - [Production foundation learning guide](docs/learning/01_PRODUCTION_FOUNDATION.md)
+
+## Attended external replay
+
+RPL-002A passed independent source review and Windows 11 desktop acceptance. External replay remains restricted to individually approved F8 in the qualified single-workbook Excel profile. The user confirms each effect. Hook observation cannot establish app receipt or the intended effect. Foreground verification and dispatch can race, and accepted Windows input cannot be recalled. External click injection remains deferred. [Acceptance evidence](docs/review-artifacts/2026-12-12/RPL-002A_IMPLEMENTATION_REPORT.md)

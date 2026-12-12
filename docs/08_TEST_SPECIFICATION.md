@@ -131,3 +131,13 @@ User-confirmed Windows 11 acceptance: UX-001, FIX, FIX2 and UI-STATUS passed, in
 Replay remains restricted to the controlled ShowHow receiver. Foreground verification and native dispatch are separate operations, so focus can change between them. Cancellation cannot recall input already accepted by Windows. General application replay remains future work.
 
 These are user-confirmed desktop results. Automated regression results are recorded separately in the dated implementation report.
+
+## RPL-002A qualification
+
+Automated tests cover manual conversion, stale and reused confirmation tokens, pause and cancellation, unknown delivery, each draft origin and unchanged controlled receipt behavior. The opt-in external fixture runs in a separate process and checks one F8, zero clicks and termination on target loss. The ordinary Excel profile requires separate interactive acceptance. See [desktop acceptance batches](review-artifacts/2026-12-12/RPL-002A_IMPLEMENTATION_REPORT.md#desktop-acceptance).
+
+### RPL-002A Windows 11 acceptance results
+
+Independent source review passed. The user confirmed Windows 11 TC01?TC08 passed, including normal controlled-receiver replay and physical F10 exact counts.
+
+The original TC07C run submitted F8 while the Find dialog was visible. Actual worksheet focus was unconfirmed. The Format Cells dialog retest passed with cancellation reason `geometry_change`. This evidence leaves Find-dialog behavior unqualified. Keep this original observation separate from the passing retest. The native stop-latch and dispatch-intervention runs are separate from the physical F10 result.

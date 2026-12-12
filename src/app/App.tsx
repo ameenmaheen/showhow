@@ -52,11 +52,12 @@ export function App() {
     void poll();
     return () => { disposed = true; clearTimeout(timer); clearTimeout(healthTimer); };
   }, []);
-  const replayActive = replay && ['starting', 'waiting', 'focusReceiver', 'paused'].includes(replay.phase);
+  const replayActive = replay && ['starting', 'waiting', 'focusReceiver', 'awaitingOutcome', 'paused'].includes(replay.phase);
   const recordingActive = phase && phase !== 'idle';
   const replayLabel = replay && {
     idle: '', starting: 'Starting replay', waiting: 'Waiting for approval',
-    focusReceiver: 'Focus the receiver', paused: 'Replay paused', complete: 'Replay complete',
+    focusReceiver: replay.external ? 'Focus the selected worksheet' : 'Focus the receiver',
+    awaitingOutcome: 'Confirm replay outcome', paused: 'Replay paused', complete: 'Replay complete',
     stopped: replay.error && !['f10', 'user_stop'].includes(replay.error.code) ? 'Replay failed' : 'Replay stopped',
   }[replay.phase];
   const recordingLabel = recording.session?.error ? 'Recording failed' : phase && {

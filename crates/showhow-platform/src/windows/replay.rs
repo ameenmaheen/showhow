@@ -17,6 +17,7 @@ use windows_sys::{
             LibraryLoader::GetModuleHandleW, RemoteDesktop::*, Threading::GetCurrentThreadId,
         },
         UI::{
+            Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent},
             HiDpi::{
                 DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
                 SetThreadDpiAwarenessContext,
@@ -29,6 +30,7 @@ use windows_sys::{
 };
 
 mod display;
+use super::catalog::{ExternalReplayTarget, TargetProcess};
 use display::{DisplayConfiguration, observe_configuration};
 
 pub const RECEIVER_TARGET: &str = "showhow-controlled-receiver";
@@ -64,6 +66,21 @@ struct Monitor {
 
 thread_local! {
     static MONITOR: RefCell<Option<Monitor>> = const { RefCell::new(None) };
+    static WATCHED_WINDOW: Cell<HWND> = const { Cell::new(null_mut()) };
+}
+
+unsafe extern "system" fn target_destroyed(
+    _: HWINEVENTHOOK,
+    _: u32,
+    hwnd: HWND,
+    object: i32,
+    child: i32,
+    _: u32,
+    _: u32,
+) {
+    if !hwnd.is_null() && object == OBJID_WINDOW && child == 0 && WATCHED_WINDOW.get() == hwnd {
+        observe(ReplayMonitorEvent::TargetIdentityOrGeometryChanged);
+    }
 }
 
 fn observe(event: ReplayMonitorEvent) {
@@ -236,6 +253,8 @@ unsafe extern "system" fn receiver(
 
 pub struct WindowsReplay {
     hwnd: HWND,
+    external: Option<(ExternalReplayTarget, TargetProcess, TargetId)>,
+    lifetime_hook: HWINEVENTHOOK,
     keyboard: HHOOK,
     mouse: HHOOK,
     subscribed: bool,
@@ -247,8 +266,28 @@ pub struct WindowsReplay {
 
 impl WindowsReplay {
     pub fn open(latch: Arc<ReplayIntervention>, seed: usize) -> Result<Self, ReplayError> {
+        Self::open_target(latch, seed, None)
+    }
+
+    pub fn open_external(
+        latch: Arc<ReplayIntervention>,
+        seed: usize,
+        target: ExternalReplayTarget,
+        id: TargetId,
+    ) -> Result<Self, ReplayError> {
+        let process = target.open().map_err(|_| ReplayError::TargetChanged)?;
+        Self::open_target(latch, seed, Some((target, process, id)))
+    }
+
+    fn open_target(
+        latch: Arc<ReplayIntervention>,
+        seed: usize,
+        external: Option<(ExternalReplayTarget, TargetProcess, TargetId)>,
+    ) -> Result<Self, ReplayError> {
         let mut device = Self {
             hwnd: null_mut(),
+            external,
+            lifetime_hook: null_mut(),
             keyboard: null_mut(),
             mouse: null_mut(),
             subscribed: false,
@@ -297,13 +336,31 @@ impl WindowsReplay {
             if device.hwnd.is_null() {
                 return Err(ReplayError::InvalidState);
             }
-            ShowWindow(device.hwnd, SW_SHOWNOACTIVATE);
-            device.geometry = geometry(device.hwnd)?;
-            device.display = Some(DisplayConfiguration::read(device.hwnd)?);
+            if device.external.is_none() {
+                ShowWindow(device.hwnd, SW_SHOWNOACTIVATE);
+            }
+            device.geometry = device.target_geometry()?;
+            device.display = Some(DisplayConfiguration::read(device.target_window())?);
             device.subscribed =
                 WTSRegisterSessionNotification(device.hwnd, NOTIFY_FOR_THIS_SESSION) != 0;
             device.keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, Some(keyboard), module, 0);
             device.mouse = SetWindowsHookExW(WH_MOUSE_LL, Some(mouse), module, 0);
+            if let Some((target, _, _)) = &device.external {
+                let (pid, thread) = target.thread_identity();
+                device.lifetime_hook = SetWinEventHook(
+                    EVENT_OBJECT_DESTROY,
+                    EVENT_OBJECT_DESTROY,
+                    null_mut(),
+                    Some(target_destroyed),
+                    pid,
+                    thread,
+                    WINEVENT_OUTOFCONTEXT,
+                );
+                if device.lifetime_hook.is_null() {
+                    return Err(ReplayError::InvalidState);
+                }
+                WATCHED_WINDOW.set(target.hwnd());
+            }
         }
         if !device.subscribed || device.keyboard.is_null() || device.mouse.is_null() {
             return Err(ReplayError::InvalidState);
@@ -347,7 +404,7 @@ impl WindowsReplay {
                 DispatchMessageW(&message);
             }
         }
-        if geometry(self.hwnd).ok() != Some(self.geometry) {
+        if self.target_geometry().ok() != Some(self.geometry) {
             observe(ReplayMonitorEvent::TargetIdentityOrGeometryChanged);
         }
         if Instant::now() >= self.next_display_poll.get() {
@@ -359,7 +416,8 @@ impl WindowsReplay {
         self.next_display_poll
             .set(Instant::now() + DISPLAY_POLL_INTERVAL);
         let expected = self.display.ok_or(ReplayError::TargetChanged)?;
-        if let Some(event) = observe_configuration(expected, DisplayConfiguration::read(self.hwnd))
+        if let Some(event) =
+            observe_configuration(expected, DisplayConfiguration::read(self.target_window()))
         {
             observe(event);
             return Err(ReplayError::Interrupted("display_change"));
@@ -368,7 +426,35 @@ impl WindowsReplay {
     }
 
     pub fn ready_to_dispatch(&self) -> bool {
-        unsafe { GetForegroundWindow() == self.hwnd }
+        let target = self.target_window();
+        if unsafe { GetForegroundWindow() } != target {
+            return false;
+        }
+        #[cfg(test)]
+        if self
+            .external
+            .as_ref()
+            .is_some_and(|(target, _, _)| target.is_fixture())
+        {
+            return true;
+        }
+        self.external.is_none() || excel_sheet_focus(target)
+    }
+
+    fn target_window(&self) -> HWND {
+        self.external
+            .as_ref()
+            .map_or(self.hwnd, |(target, _, _)| target.hwnd())
+    }
+
+    fn target_geometry(&self) -> Result<Geometry, ReplayError> {
+        match &self.external {
+            Some((target, process, _)) if process.alive() && target.validate() => {
+                client_geometry(target.hwnd())
+            }
+            Some(_) => Err(ReplayError::TargetChanged),
+            None => geometry(self.hwnd),
+        }
     }
 
     pub fn ready_for_handoff(&self) -> bool {
@@ -384,8 +470,8 @@ impl WindowsReplay {
         intervention.check()?;
         // The receiver HWND is created and retained by this worker. No client HWND is used.
         if !self.ready_to_dispatch()
-            || unsafe { IsIconic(self.hwnd) != 0 }
-            || geometry(self.hwnd)? != self.geometry
+            || unsafe { IsIconic(self.target_window()) != 0 }
+            || self.target_geometry()? != self.geometry
         {
             return Err(ReplayError::TargetChanged);
         }
@@ -460,7 +546,11 @@ impl ReplayDispatch for WindowsReplay {
         input: ReplayInput,
         latch: &ReplayIntervention,
     ) -> Result<(), ReplayError> {
-        if target.0 != RECEIVER_TARGET {
+        let allowed = match &self.external {
+            Some((_, _, id)) => id == target && input == ReplayInput::F8,
+            None => target.0 == RECEIVER_TARGET,
+        };
+        if !allowed {
             return Err(ReplayError::TargetChanged);
         }
         MONITOR.with_borrow_mut(|slot| {
@@ -536,7 +626,10 @@ impl WindowsReplay {
                 m.delivered = 0;
                 m.pointer = None;
                 m.pair = Some(ReplayInputExpectation::new(tag, input));
-                m.receipt = Some(ReplayInputExpectation::new(tag, input));
+                m.receipt = self
+                    .external
+                    .is_none()
+                    .then(|| ReplayInputExpectation::new(tag, input));
             }
         });
         self.verify_display()?;
@@ -551,7 +644,7 @@ impl WindowsReplay {
         }
         latch.check()?;
         submit_pair(&pair, submit)?;
-        self.wait_for_counts(2, 2, None, latch)
+        self.wait_for_counts(2, if self.external.is_some() { 0 } else { 2 }, None, latch)
     }
 }
 
@@ -590,13 +683,20 @@ fn delivery_timeout(observed: Option<u8>, expected: u8) -> ReplayError {
 }
 
 fn geometry(hwnd: HWND) -> Result<Geometry, ReplayError> {
+    let mut pid = 0;
+    if unsafe { GetWindowThreadProcessId(hwnd, &mut pid) != GetCurrentThreadId() }
+        || pid != std::process::id()
+    {
+        return Err(ReplayError::TargetChanged);
+    }
+    client_geometry(hwnd)
+}
+
+fn client_geometry(hwnd: HWND) -> Result<Geometry, ReplayError> {
     let mut origin = POINT::default();
     let mut rect = RECT::default();
-    let mut pid = 0;
     unsafe {
-        if GetWindowThreadProcessId(hwnd, &mut pid) != GetCurrentThreadId()
-            || pid != std::process::id()
-            || GetAncestor(hwnd, GA_ROOT) != hwnd
+        if GetAncestor(hwnd, GA_ROOT) != hwnd
             || IsWindowVisible(hwnd) == 0
             || GetClientRect(hwnd, &mut rect) == 0
             || ClientToScreen(hwnd, &mut origin) == 0
@@ -612,6 +712,35 @@ fn geometry(hwnd: HWND) -> Result<Geometry, ReplayError> {
             size: (rect.right, rect.bottom),
             dpi,
         })
+    }
+}
+
+fn excel_sheet_focus(hwnd: HWND) -> bool {
+    let mut pid = 0;
+    let mut info = GUITHREADINFO {
+        cbSize: size_of::<GUITHREADINFO>() as u32,
+        ..Default::default()
+    };
+    let mut class = [0u16; 32];
+    // The worksheet must own keyboard focus. Dialogs, menus and other panes
+    // are outside the qualified context even when the workbook is foreground.
+    unsafe {
+        let thread = GetWindowThreadProcessId(hwnd, &mut pid);
+        if thread == 0
+            || GetGUIThreadInfo(thread, &mut info) == 0
+            || info.hwndActive != hwnd
+            || info.hwndFocus.is_null()
+            || GetAncestor(info.hwndFocus, GA_ROOT) != hwnd
+            || !info.hwndCapture.is_null()
+            || info.flags != 0
+        {
+            return false;
+        }
+        let mut focus_pid = 0;
+        GetWindowThreadProcessId(info.hwndFocus, &mut focus_pid) == thread
+            && focus_pid == pid
+            && GetClassNameW(info.hwndFocus, class.as_mut_ptr(), class.len() as i32) == 6
+            && class[..6].iter().copied().eq("EXCEL7".encode_utf16())
     }
 }
 
@@ -677,6 +806,10 @@ impl Drop for WindowsReplay {
     fn drop(&mut self) {
         MONITOR.with_borrow_mut(|slot| *slot = None);
         unsafe {
+            if !self.lifetime_hook.is_null() {
+                WATCHED_WINDOW.set(null_mut());
+                UnhookWinEvent(self.lifetime_hook);
+            }
             if !self.keyboard.is_null() {
                 UnhookWindowsHookEx(self.keyboard);
             }
@@ -697,6 +830,90 @@ impl Drop for WindowsReplay {
 mod tests {
     use super::*;
     use showhow_core::{CoordinateSpace, TargetPoint};
+
+    #[test]
+    #[ignore = "separate process for the external replay desktop test"]
+    fn external_replay_fixture_child() {
+        assert!(std::env::var_os("SHOWHOW_TEST_EXTERNAL_FIXTURE").is_some());
+        let receiver = WindowsReplay::open(Arc::new(ReplayIntervention::default()), 10).unwrap();
+        let counts = || {
+            MONITOR.with_borrow(|slot| {
+                let monitor = slot.as_ref().unwrap();
+                (monitor.receiver_clicks, monitor.receiver_f8)
+            })
+        };
+        let timeout = Instant::now() + Duration::from_secs(25);
+        while counts().1 == 0 && Instant::now() < timeout {
+            receiver.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let settle = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < settle {
+            receiver.poll();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(counts(), (0, 1));
+    }
+
+    #[test]
+    #[ignore = "requires the interactive Windows desktop and focus on its synthetic fixture"]
+    fn live_external_fixture_exact_counts() {
+        use showhow_core::SessionLock;
+        let mut lease = super::super::WindowsSessionLock.acquire().unwrap();
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["external_replay_fixture_child", "--ignored", "--nocapture"])
+            .env("SHOWHOW_TEST_EXTERNAL_FIXTURE", "1")
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let hwnd = loop {
+            let hwnd = unsafe { FindWindowW(RECEIVER_CLASS, null()) };
+            let mut pid = 0;
+            if !hwnd.is_null()
+                && unsafe { GetWindowThreadProcessId(hwnd, &mut pid) } != 0
+                && pid == child.id()
+            {
+                break hwnd;
+            }
+            if Instant::now() >= deadline {
+                assert!(
+                    child.wait().unwrap().success(),
+                    "external fixture never became available"
+                );
+                panic!("external fixture window missing");
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        let target = ExternalReplayTarget::fixture(hwnd).unwrap();
+        let latch = Arc::new(ReplayIntervention::default());
+        let id = TargetId("fixture-external".into());
+        let mut replay =
+            WindowsReplay::open_external(Arc::clone(&latch), 100, target, id.clone()).unwrap();
+        // Standalone test only. Production requires user-controlled focus restoration.
+        unsafe {
+            SetForegroundWindow(hwnd);
+        }
+        while !replay.ready_for_handoff() && Instant::now() < deadline {
+            replay.poll();
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            replay.ready_for_handoff(),
+            "focus the external fixture window"
+        );
+        replay.dispatch_once(&id, ReplayInput::F8, &latch).unwrap();
+        assert!(
+            child.wait().unwrap().success(),
+            "external fixture must count one F8 and no clicks"
+        );
+        replay.poll();
+        assert!(matches!(
+            latch.check(),
+            Err(ReplayError::Interrupted("geometry_change"))
+        ));
+        drop(replay);
+        lease.release().unwrap();
+    }
 
     #[test]
     fn timeout_diagnostics_separate_hook_and_receipt_stages() {

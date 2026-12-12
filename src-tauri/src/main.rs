@@ -14,8 +14,8 @@ use persistence::{
 mod recording;
 mod replay;
 use replay::{
-    Replay, approve_replay, approve_replay_step, cancel_replay, get_replay_status, pause_replay,
-    prepare_replay, resume_replay,
+    Replay, approve_replay, approve_replay_step, cancel_replay, confirm_replay_outcome,
+    discover_replay_targets, get_replay_status, pause_replay, prepare_replay, resume_replay,
 };
 
 use recording::{
@@ -161,6 +161,8 @@ fn build_app(events: Arc<DesktopEvents>) -> Result<tauri::App, Box<dyn std::erro
             import_workflow,
             discard_package_review,
             apply_package_review,
+            discover_replay_targets,
+            confirm_replay_outcome,
             prepare_replay,
             approve_replay,
             approve_replay_step,

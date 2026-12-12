@@ -25,6 +25,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "discard_package_review",
         "apply_package_review",
         "cancel_pdf_export",
+        "discover_replay_targets",
+        "confirm_replay_outcome",
         "prepare_replay",
         "approve_replay",
         "approve_replay_step",

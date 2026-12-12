@@ -227,3 +227,213 @@ fn process_info(pid: u32) -> Option<(u64, String)> {
     let label: String = label.chars().filter(|c| !c.is_control()).take(80).collect();
     Some((created, label))
 }
+
+/// Backend-only identity captured by the external replay catalog.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ExternalReplayTarget {
+    identity: Identity,
+    #[cfg(test)]
+    fixture: bool,
+}
+
+#[derive(Default)]
+pub struct ReplayCatalog(Mutex<Catalog>);
+
+impl ReplayCatalog {
+    pub fn discover(&self) -> Result<Vec<RecordingTarget>, AppError> {
+        let mut catalog = self.0.lock().map_err(|_| AppError::INTERNAL)?;
+        catalog.generation = catalog
+            .generation
+            .checked_add(1)
+            .ok_or(AppError::INTERNAL)?;
+        catalog.identities.clear();
+        if let Some(target) = qualified_window()? {
+            catalog.identities.push(target.identity);
+            return Ok(vec![RecordingTarget {
+                id: TargetId(format!("external-excel-{}", catalog.generation)),
+                display_name: "Microsoft Excel (single workbook window)".into(),
+            }]);
+        }
+        Ok(Vec::new())
+    }
+
+    pub fn resolve(&self, id: &TargetId) -> Result<ExternalReplayTarget, AppError> {
+        let catalog = self.0.lock().map_err(|_| AppError::INTERNAL)?;
+        if id.0 != format!("external-excel-{}", catalog.generation) {
+            return Err(AppError::STALE);
+        }
+        let target = ExternalReplayTarget::excel(
+            *catalog.identities.first().ok_or(AppError::INVALID_TARGET)?,
+        );
+        target.validate_selection()?;
+        Ok(target)
+    }
+}
+
+impl ExternalReplayTarget {
+    fn excel(identity: Identity) -> Self {
+        Self {
+            identity,
+            #[cfg(test)]
+            fixture: false,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn fixture(hwnd: HWND) -> Option<Self> {
+        Some(Self {
+            identity: inspect(hwnd)?.0,
+            fixture: true,
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_fixture(self) -> bool {
+        self.fixture
+    }
+
+    pub(super) fn hwnd(self) -> HWND {
+        self.identity.hwnd()
+    }
+
+    pub(super) fn thread_identity(self) -> (u32, u32) {
+        (self.identity.pid, self.identity.thread)
+    }
+
+    pub(super) fn open(self) -> Result<TargetProcess, AppError> {
+        #[cfg(test)]
+        if self.fixture {
+            return self.identity.open_process();
+        }
+        self.validate_selection()?;
+        self.identity.open_process()
+    }
+
+    pub(super) fn validate(self) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::*;
+        let hwnd = self.hwnd();
+        #[cfg(test)]
+        if self.fixture {
+            return self.identity.validate().is_ok();
+        }
+        self.identity.validate().is_ok()
+            && excel_class(hwnd)
+            && unsafe {
+                GetAncestor(hwnd, GA_ROOT) == hwnd
+                    && GetWindow(hwnd, GW_OWNER).is_null()
+                    && IsIconic(hwnd) == 0
+                    && windows_sys::Win32::UI::Input::KeyboardAndMouse::IsWindowEnabled(hwnd) != 0
+            }
+    }
+
+    fn validate_selection(self) -> Result<(), AppError> {
+        if qualified_window()?.is_some_and(|target| target.identity == self.identity)
+            && self.validate()
+        {
+            Ok(())
+        } else {
+            Err(AppError::INVALID_TARGET)
+        }
+    }
+}
+
+fn qualified_window() -> Result<Option<ExternalReplayTarget>, AppError> {
+    let mut found = Discovery::default();
+    // EnumWindows calls the callback synchronously with the live stack pointer.
+    let ok = unsafe { EnumWindows(Some(visit), (&mut found as *mut Discovery) as LPARAM) };
+    if ok == 0 || found.capped {
+        return Err(AppError::DISCOVERY);
+    }
+    let mut candidates = found
+        .items
+        .into_iter()
+        .filter(|(id, label)| label.eq_ignore_ascii_case("EXCEL.EXE") && excel_class(id.hwnd()));
+    let Some((identity, _)) = candidates.next() else {
+        return Ok(None);
+    };
+    if candidates.next().is_some() {
+        return Ok(None);
+    }
+    let target = ExternalReplayTarget::excel(identity);
+    let process = match identity.open_process() {
+        Ok(process) => process,
+        Err(_) => return Ok(None),
+    };
+    Ok(
+        (target.validate() && excel_profile(&process) && standard_integrity(&process))
+            .then_some(target),
+    )
+}
+
+fn excel_class(hwnd: HWND) -> bool {
+    let mut class = [0u16; 32];
+    let count = unsafe {
+        windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW(
+            hwnd,
+            class.as_mut_ptr(),
+            class.len() as i32,
+        )
+    };
+    count == 6 && class[..6].iter().copied().eq("XLMAIN".encode_utf16())
+}
+
+fn excel_profile(process: &TargetProcess) -> bool {
+    use windows_sys::Win32::System::SystemInformation::GetSystemWindowsDirectoryW;
+    let mut windows = [0u16; 260];
+    let len = unsafe { GetSystemWindowsDirectoryW(windows.as_mut_ptr(), windows.len() as u32) };
+    let Some(windows) = windows.get(..len as usize) else {
+        return false;
+    };
+    let windows = String::from_utf16_lossy(windows);
+    let Some(drive) = windows.get(..2).filter(|p| p.ends_with(':')) else {
+        return false;
+    };
+    let mut image = [0u16; 1024];
+    let mut len = image.len() as u32;
+    if unsafe { QueryFullProcessImageNameW(process.0, 0, image.as_mut_ptr(), &mut len) } == 0 {
+        return false;
+    }
+    let Some(image) = image.get(..len as usize) else {
+        return false;
+    };
+    let image = String::from_utf16_lossy(image);
+    ["Program Files", "Program Files (x86)"]
+        .iter()
+        .any(|directory| {
+            image.eq_ignore_ascii_case(&format!(
+                r"{drive}\{directory}\Microsoft Office\root\Office16\EXCEL.EXE"
+            ))
+        })
+}
+
+fn standard_integrity(process: &TargetProcess) -> bool {
+    use std::ptr::null_mut;
+    use windows_sys::Win32::{Security::*, System::Threading::OpenProcessToken};
+    let mut token = null_mut();
+    if unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) } == 0 {
+        return false;
+    }
+    let token = TargetProcess(token);
+    // usize storage gives TOKEN_MANDATORY_LABEL native alignment. The returned
+    // SID pointer is owned by this live output buffer on successful query.
+    let mut buffer = [0usize; 32];
+    let mut returned = 0;
+    unsafe {
+        if GetTokenInformation(
+            token.0,
+            TokenIntegrityLevel,
+            buffer.as_mut_ptr().cast(),
+            size_of_val(&buffer) as u32,
+            &mut returned,
+        ) == 0
+        {
+            return false;
+        }
+        let label = &*buffer.as_ptr().cast::<TOKEN_MANDATORY_LABEL>();
+        if label.Label.Sid.is_null() || IsValidSid(label.Label.Sid) == 0 {
+            return false;
+        }
+        let count = *GetSidSubAuthorityCount(label.Label.Sid);
+        count > 0 && *GetSidSubAuthority(label.Label.Sid, u32::from(count - 1)) == 0x2000
+    }
+}

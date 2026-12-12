@@ -144,3 +144,18 @@ ADR-001 through ADR-027 remain in force. RPL-D01 through RPL-D08 were approved f
 | RPL-D10 | Use direct Win32 SendInput through the existing windows-sys dependency for the controlled Windows receiver. Check the exact submission count and allow only release-only cleanup for a confirmed partial button or key pair. |
 
 Enigo 0.6.1 collapses zero and partial Windows submissions into one error. Its drop cleanup cannot identify a partially submitted Click operation. RPL-D10 approves the direct Win32 adapter while keeping replay policy independent of Windows.
+
+## RPL-002A approved decisions
+
+| Decision | Scope |
+| --- | --- |
+| RPL2-D01 | Separate backend catalog for qualified external windows. Select a single standard-user desktop Excel worksheet through an opaque, generation-bound ID. |
+| RPL2-D02 | Bind the plan to the workflow revision and backend-resolved window and profile. Re-resolve at approval and worker startup. |
+| RPL2-D03 | External execution permits F8. Left-clicks become manual checkpoints. Right-click, scroll and invalid points remain blocked. |
+| RPL2-D04 | Keep exact receipt verification for the controlled receiver. External hook observation establishes submission evidence. |
+| RPL2-D05 | Require explicit user confirmation with a separate one-use token before advancing an observed external action. Uncertain outcomes stop the run. |
+| RPL2-D06 | Preserve the desktop lease, native monitoring, display and geometry validation, foreground handoff, F10 and bounded cleanup. |
+| RPL2-D07 | Show target, limits, outcomes and stop state in Replay and the shared toolbar. |
+| RPL2-D08 | Qualify with a separate exact-count fixture and a single ordinary app. Keep click injection, OCR, UI Automation and adaptive replay deferred. |
+
+ADR-001 through ADR-027 remain in force. RPL-D01 through RPL-D10 continue to govern the controlled-receiver path.

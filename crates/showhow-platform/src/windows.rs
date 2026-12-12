@@ -27,5 +27,6 @@ mod input;
 mod replay;
 
 pub use catalog::WindowsRecording;
+pub use catalog::{ExternalReplayTarget, ReplayCatalog};
 pub use exclusion::WindowsSessionLock;
 pub use replay::{RECEIVER_TARGET, WindowsReplay};

@@ -10,7 +10,10 @@ mod unsupported;
 mod windows;
 
 #[cfg(windows)]
-pub use windows::{RECEIVER_TARGET, WindowsRecording, WindowsReplay, WindowsSessionLock};
+pub use windows::{
+    ExternalReplayTarget, RECEIVER_TARGET, ReplayCatalog, WindowsRecording, WindowsReplay,
+    WindowsSessionLock,
+};
 
 pub fn current_platform() -> Box<dyn PlatformInfo> {
     #[cfg(windows)]

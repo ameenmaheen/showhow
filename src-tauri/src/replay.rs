@@ -22,10 +22,21 @@ use tauri::Emitter;
 pub struct ReplayStatus {
     pub plan_id: Option<u64>,
     pub approval: Option<ReplayApproval>,
+    pub confirmation: Option<ReplayApproval>,
+    pub external: bool,
+    pub outcome: Option<Outcome>,
     pub manual: bool,
     pub step: Option<showhow_core::ReplayStep>,
     phase: Phase,
     pub error: Option<AppError>,
+}
+
+#[derive(Clone, Copy, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Outcome {
+    SubmittedAndObserved,
+    UserConfirmed,
+    FailedOrUncertain,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
@@ -40,6 +51,8 @@ enum Phase {
     #[cfg(windows)]
     FocusReceiver,
     #[cfg(windows)]
+    AwaitingOutcome,
+    #[cfg(windows)]
     Paused,
     #[cfg(windows)]
     Complete,
@@ -49,11 +62,19 @@ enum Phase {
 
 #[derive(Default)]
 pub struct Replay {
-    prepared: Mutex<Option<ReplayPlan>>,
+    prepared: Mutex<Option<Prepared>>,
+    #[cfg(windows)]
+    catalog: showhow_platform::ReplayCatalog,
     #[cfg(windows)]
     worker: Mutex<Option<Worker>>,
     #[cfg(windows)]
     status: Arc<Mutex<ReplayStatus>>,
+}
+
+struct Prepared {
+    plan: ReplayPlan,
+    #[cfg(windows)]
+    external: Option<(TargetId, showhow_platform::ExternalReplayTarget)>,
 }
 
 #[cfg(windows)]
@@ -66,8 +87,24 @@ struct Worker {
 #[cfg(windows)]
 enum Control {
     Step(ReplayApproval),
+    Outcome(ReplayApproval, bool),
     Pause,
     Resume,
+}
+
+#[tauri::command]
+pub fn discover_replay_targets(
+    replay: State<'_, Replay>,
+) -> Result<Vec<showhow_core::RecordingTarget>, AppError> {
+    #[cfg(windows)]
+    {
+        replay.catalog.discover()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = replay;
+        Ok(Vec::new())
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -84,20 +121,32 @@ pub fn prepare_replay(
     target: TargetId,
 ) -> Result<ReplayPreview, AppError> {
     #[cfg(windows)]
-    if target.0 != showhow_platform::RECEIVER_TARGET {
-        return Err(ReplayError::TargetChanged.as_app_error());
-    }
+    let external = if target.0 == showhow_platform::RECEIVER_TARGET {
+        None
+    } else {
+        Some((target.clone(), replay.catalog.resolve(&target)?))
+    };
     let service = state
         .recording
         .as_ref()
         .ok_or(ReplayError::InvalidState.as_app_error())?;
     let mut prepared = lock(&replay.prepared);
     let plan = service.prepare_replay_plan(revision, target)?;
+    #[cfg(windows)]
+    let plan = if external.is_some() {
+        plan.for_external_target()
+    } else {
+        plan
+    };
     let preview = ReplayPreview {
         id: plan.id(),
         steps: plan.steps().to_vec(),
     };
-    *prepared = Some(plan);
+    *prepared = Some(Prepared {
+        plan,
+        #[cfg(windows)]
+        external,
+    });
     Ok(preview)
 }
 
@@ -132,13 +181,19 @@ pub fn approve_replay(
         {
             return Err(ReplayError::InvalidState.as_app_error());
         }
-        let plan = {
+        let Prepared { plan, external } = {
             let mut prepared = lock(&replay.prepared);
-            if prepared.as_ref().map(ReplayPlan::id) != Some(id) {
+            if prepared.as_ref().map(|value| value.plan.id()) != Some(id) {
                 return Err(AppError::STALE);
             }
             prepared.take().ok_or(AppError::STALE)?
         };
+        if let Some((ref target, selected)) = external
+            && replay.catalog.resolve(target)? != selected
+        {
+            return Err(AppError::STALE);
+        }
+        let is_external = external.is_some();
         let (approved, runtime) = service.reserve_replay(plan, id)?;
         let latch = Arc::new(ReplayIntervention::default());
         let (commands, receiver) = mpsc::sync_channel(4);
@@ -150,13 +205,23 @@ pub fn approve_replay(
             ReplayStatus {
                 plan_id: Some(id),
                 phase: Phase::Starting,
+                external: is_external,
                 ..ReplayStatus::default()
             },
         );
         let result = std::thread::Builder::new()
             .name("showhow-replay".into())
             .spawn(move || {
-                let outcome = run(approved, runtime, receiver, task_latch, &app, &status, id);
+                let outcome = run(
+                    approved,
+                    runtime,
+                    receiver,
+                    task_latch,
+                    &app,
+                    &status,
+                    (id, external),
+                );
+                let last_outcome = lock(&status).outcome;
                 publish(
                     &app,
                     &status,
@@ -168,6 +233,12 @@ pub fn approve_replay(
                             Phase::Stopped
                         },
                         error: outcome.err(),
+                        external: is_external,
+                        outcome: if is_external && outcome.is_err() {
+                            Some(Outcome::FailedOrUncertain)
+                        } else {
+                            last_outcome
+                        },
                         ..ReplayStatus::default()
                     },
                 );
@@ -230,6 +301,26 @@ pub fn approve_replay_step(
 }
 
 #[tauri::command]
+pub fn confirm_replay_outcome(
+    replay: State<'_, Replay>,
+    confirmation: ReplayApproval,
+    confirmed: bool,
+) -> Result<(), AppError> {
+    #[cfg(windows)]
+    {
+        replay.send(
+            confirmation.plan_id,
+            Control::Outcome(confirmation, confirmed),
+        )
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (replay, confirmation, confirmed);
+        Err(ReplayError::InvalidState.as_app_error())
+    }
+}
+
+#[tauri::command]
 pub fn pause_replay(replay: State<'_, Replay>, id: u64) -> Result<(), AppError> {
     #[cfg(windows)]
     {
@@ -260,7 +351,7 @@ pub fn cancel_replay(replay: State<'_, Replay>, id: u64) -> Result<(), AppError>
     #[cfg(windows)]
     {
         let mut prepared = lock(&replay.prepared);
-        if prepared.as_ref().map(ReplayPlan::id) == Some(id) {
+        if prepared.as_ref().map(|value| value.plan.id()) == Some(id) {
             prepared.take();
             return Ok(());
         }
@@ -305,6 +396,11 @@ impl Replay {
         {
             return Err(AppError::STALE);
         }
+        if let Control::Outcome(confirmation, _) = control
+            && status.confirmation != Some(confirmation)
+        {
+            return Err(AppError::STALE);
+        }
         let worker = worker.as_ref().ok_or(AppError::STALE)?;
         worker
             .commands
@@ -338,18 +434,37 @@ fn run(
     latch: Arc<ReplayIntervention>,
     app: &tauri::AppHandle,
     status: &Mutex<ReplayStatus>,
-    id: u64,
+    destination: (
+        u64,
+        Option<(TargetId, showhow_platform::ExternalReplayTarget)>,
+    ),
 ) -> Result<(), AppError> {
+    let (id, external) = destination;
+    let is_external = external.is_some();
     let mut desktop = showhow_platform::WindowsSessionLock.acquire()?;
     let seed = (uuid::Uuid::new_v4().as_u128() as usize) >> 1;
-    let mut receiver = showhow_platform::WindowsReplay::open(Arc::clone(&latch), seed)
-        .map_err(ReplayError::as_app_error)?;
+    let mut receiver = match external {
+        Some((target_id, target)) => showhow_platform::WindowsReplay::open_external(
+            Arc::clone(&latch),
+            seed,
+            target,
+            target_id,
+        ),
+        None => showhow_platform::WindowsReplay::open(Arc::clone(&latch), seed),
+    }
+    .map_err(ReplayError::as_app_error)?;
     let result = run_steps(
         &mut approved,
         &commands,
         &latch,
         &mut receiver,
-        |phase, approved| {
+        |phase, approved, outcome| {
+            if phase == Phase::Complete {
+                let mut current = lock(status);
+                current.outcome = outcome;
+                current.confirmation = None;
+                return;
+            }
             let waiting = phase == Phase::Waiting;
             publish(
                 app,
@@ -358,6 +473,9 @@ fn run(
                     plan_id: Some(id),
                     phase,
                     approval: waiting.then(|| approved.next_approval()).flatten(),
+                    confirmation: approved.outcome_confirmation(),
+                    external: is_external,
+                    outcome,
                     manual: waiting && approved.is_manual(),
                     step: approved.current_step().cloned(),
                     error: None,
@@ -376,13 +494,15 @@ fn run_steps(
     commands: &mpsc::Receiver<Control>,
     latch: &ReplayIntervention,
     receiver: &mut showhow_platform::WindowsReplay,
-    update: impl Fn(Phase, &ApprovedReplay),
+    update: impl Fn(Phase, &ApprovedReplay, Option<Outcome>),
 ) -> Result<(), AppError> {
+    use showhow_core::ReplayState;
     let mut pending = None;
     let mut focus_deadline = None;
     let mut focused_since = None;
     let deadline = Instant::now() + Duration::from_secs(300);
-    update(Phase::Waiting, approved);
+    let mut outcome = None;
+    update(Phase::Waiting, approved, outcome);
     loop {
         receiver.poll();
         latch.check().map_err(ReplayError::as_app_error)?;
@@ -396,15 +516,45 @@ fn run_steps(
                 pending = Some(step);
                 focus_deadline = Some(Instant::now() + Duration::from_secs(10));
                 focused_since = None;
-                update(Phase::FocusReceiver, approved);
+                outcome = None;
+                update(Phase::FocusReceiver, approved, outcome);
             }
             Ok(Control::Pause) if approved.pause().is_ok() => {
                 pending = None;
                 focus_deadline = None;
-                update(Phase::Paused, approved);
+                update(Phase::Paused, approved, outcome);
             }
             Ok(Control::Resume) if approved.resume().is_ok() => {
-                update(Phase::Waiting, approved);
+                let phase = if approved.state() == ReplayState::AwaitingOutcome {
+                    Phase::AwaitingOutcome
+                } else {
+                    Phase::Waiting
+                };
+                update(phase, approved, outcome);
+            }
+            Ok(Control::Outcome(token, confirmed))
+                if approved.outcome_confirmation() == Some(token) =>
+            {
+                if !confirmed {
+                    return Err(ReplayError::UncertainDelivery.as_app_error());
+                }
+                approved
+                    .confirm_outcome(token, latch)
+                    .map_err(ReplayError::as_app_error)?;
+                outcome = Some(Outcome::UserConfirmed);
+                let complete = approved.state() == ReplayState::Complete;
+                update(
+                    if complete {
+                        Phase::Complete
+                    } else {
+                        Phase::Waiting
+                    },
+                    approved,
+                    outcome,
+                );
+                if complete {
+                    return Ok(());
+                }
             }
             Err(mpsc::TryRecvError::Disconnected) => {
                 return Err(ReplayError::Cancelled.as_app_error());
@@ -425,12 +575,18 @@ fn run_steps(
                 approved
                     .approve_step(step, receiver, latch)
                     .map_err(ReplayError::as_app_error)?;
-                if approved.state() == showhow_core::ReplayState::Complete {
+                if approved.state() == ReplayState::Complete {
                     return Ok(());
                 }
                 pending = None;
                 focus_deadline = None;
-                update(Phase::Waiting, approved);
+                let phase = if approved.state() == ReplayState::AwaitingOutcome {
+                    outcome = Some(Outcome::SubmittedAndObserved);
+                    Phase::AwaitingOutcome
+                } else {
+                    Phase::Waiting
+                };
+                update(phase, approved, outcome);
             }
         }
         std::thread::sleep(Duration::from_millis(5));

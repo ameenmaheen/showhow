@@ -153,3 +153,11 @@ User-confirmed Windows acceptance: UX-001 and UX-001-FIX passed, including Libra
 - User-confirmed Windows 11 acceptance: UX-001, FIX, FIX2 and UI-STATUS passed, including Library persistence after restart.
 - Replay remains restricted to the controlled ShowHow receiver. Foreground verification and native dispatch are separate operations, so focus can change between them. Cancellation cannot recall input already accepted by Windows. General application replay remains future work.
 - Milestones: `milestone/rpl-001-controlled-replay` and `milestone/ux-001-workspace-redesign`. RPL-002 has not started.
+
+## RPL-002A attended external replay
+
+Implemented on feature/external-application-replay. The external profile is limited to an eligible Windows desktop Excel worksheet. It sends individually approved F8 input and waits for the user to confirm the effect. External clicks are manual. Real Excel acceptance remains a release gate. Controlled replay and its prior acceptance remain intact. [Implementation report](review-artifacts/2026-12-12/RPL-002A_IMPLEMENTATION_REPORT.md)
+
+### RPL-002A corrected-build acceptance
+
+Independent source review passed. The user confirmed Windows 11 TC01?TC08 passed, including normal controlled-receiver replay and physical F10 exact counts. The original TC07C run submitted F8 while the Find dialog was visible. Actual worksheet focus was unconfirmed. The Format Cells dialog retest passed with cancellation reason `geometry_change`. This evidence leaves Find-dialog behavior unqualified. External replay remains restricted to individually approved F8 in the qualified single-workbook Excel profile. The user confirms each effect. Hook observation cannot establish app receipt or the intended effect. Foreground verification and dispatch can race, and accepted Windows input cannot be recalled. External click injection remains deferred. [Implementation report](review-artifacts/2026-12-12/RPL-002A_IMPLEMENTATION_REPORT.md)

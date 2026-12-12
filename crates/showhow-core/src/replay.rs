@@ -202,6 +202,7 @@ pub struct ReplayPlan {
     revision: ReplayRevision,
     target: TargetId,
     steps: Vec<ReplayStep>,
+    external: bool,
 }
 
 impl ReplayPlan {
@@ -251,7 +252,19 @@ impl ReplayPlan {
             revision,
             target,
             steps,
+            external: false,
         }
+    }
+
+    pub fn for_external_target(mut self) -> Self {
+        self.external = true;
+        for step in &mut self.steps {
+            if matches!(step.operation, ReplayOperation::LeftClick { .. }) {
+                step.operation = ReplayOperation::Manual;
+                step.instruction = format!("Perform the click manually: {}", step.instruction);
+            }
+        }
+        self
     }
 
     pub fn steps(&self) -> &[ReplayStep] {
@@ -276,6 +289,7 @@ impl ReplayPlan {
             next: 0,
             version: 0,
             state: ReplayState::Waiting,
+            paused_outcome: false,
         })
     }
 }
@@ -366,6 +380,7 @@ impl ReplayError {
 #[serde(rename_all = "camelCase")]
 pub enum ReplayState {
     Waiting,
+    AwaitingOutcome,
     Paused,
     Complete,
     Stopped,
@@ -386,7 +401,8 @@ pub enum ReplayInput {
 }
 
 /// Check target and cancellation immediately before submission. Report
-/// success only when delivery is verified by the controlled receiver.
+/// success at the evidence threshold of the selected target. The external
+/// adapter reports tagged hook observation, with confirmation owned by core.
 pub trait ReplayDispatch {
     fn dispatch_once(
         &mut self,
@@ -401,6 +417,7 @@ pub struct ApprovedReplay {
     next: usize,
     version: u64,
     state: ReplayState,
+    paused_outcome: bool,
 }
 
 impl ApprovedReplay {
@@ -423,6 +440,16 @@ impl ApprovedReplay {
         if self.state != ReplayState::Waiting {
             return None;
         }
+        self.token()
+    }
+
+    pub fn outcome_confirmation(&self) -> Option<ReplayApproval> {
+        (self.state == ReplayState::AwaitingOutcome)
+            .then(|| self.token())
+            .flatten()
+    }
+
+    fn token(&self) -> Option<ReplayApproval> {
         self.plan.steps.get(self.next).map(|step| ReplayApproval {
             plan_id: self.plan.id,
             step_id: step.id,
@@ -431,13 +458,17 @@ impl ApprovedReplay {
     }
 
     pub fn pause(&mut self) -> Result<(), ReplayError> {
-        if self.state != ReplayState::Waiting {
+        if !matches!(
+            self.state,
+            ReplayState::Waiting | ReplayState::AwaitingOutcome
+        ) {
             return Err(ReplayError::InvalidState);
         }
         self.version = self
             .version
             .checked_add(1)
             .ok_or(ReplayError::InvalidState)?;
+        self.paused_outcome = self.state == ReplayState::AwaitingOutcome;
         self.state = ReplayState::Paused;
         Ok(())
     }
@@ -446,12 +477,19 @@ impl ApprovedReplay {
         if self.state != ReplayState::Paused {
             return Err(ReplayError::InvalidState);
         }
-        self.state = ReplayState::Waiting;
+        self.state = if self.paused_outcome {
+            ReplayState::AwaitingOutcome
+        } else {
+            ReplayState::Waiting
+        };
         Ok(())
     }
 
     pub fn cancel(&mut self) {
-        if matches!(self.state, ReplayState::Waiting | ReplayState::Paused) {
+        if matches!(
+            self.state,
+            ReplayState::Waiting | ReplayState::Paused | ReplayState::AwaitingOutcome
+        ) {
             self.state = ReplayState::Stopped;
         }
     }
@@ -476,16 +514,43 @@ impl ApprovedReplay {
         self.state = ReplayState::Stopped;
         intervention.check()?;
         if let Some(input) = input {
+            if self.plan.external {
+                self.version = self
+                    .version
+                    .checked_add(1)
+                    .ok_or(ReplayError::InvalidState)?;
+            }
             dispatch.dispatch_once(&self.plan.target, input, intervention)?;
             intervention.check()?;
+            if self.plan.external {
+                self.state = ReplayState::AwaitingOutcome;
+                return Ok(());
+            }
         }
+        self.advance();
+        Ok(())
+    }
+
+    pub fn confirm_outcome(
+        &mut self,
+        confirmation: ReplayApproval,
+        intervention: &ReplayIntervention,
+    ) -> Result<(), ReplayError> {
+        if self.outcome_confirmation() != Some(confirmation) {
+            return Err(ReplayError::Stale);
+        }
+        intervention.check()?;
+        self.advance();
+        Ok(())
+    }
+
+    fn advance(&mut self) {
         self.next += 1;
         self.state = if self.next == self.plan.steps.len() {
             ReplayState::Complete
         } else {
             ReplayState::Waiting
         };
-        Ok(())
     }
 }
 
@@ -613,6 +678,92 @@ mod tests {
             .unwrap();
         assert_eq!(receiver.calls, [ReplayInput::F8]);
         assert_eq!(approved.state(), ReplayState::Complete);
+    }
+
+    #[test]
+    fn external_click_is_manual_and_observed_f8_requires_a_fresh_confirmation() {
+        let click = StepSource::Recorded {
+            sequence: 2,
+            action: Action::Click {
+                button: MouseButton::Left,
+                point: TargetPoint {
+                    space: crate::CoordinateSpace::TargetClientPixels,
+                    x: 1,
+                    y: 1,
+                    width: 10,
+                    height: 10,
+                },
+            },
+        };
+        let mut approved = plan(&[click, F8])
+            .for_external_target()
+            .approve(1, CURRENT)
+            .unwrap();
+        let latch = ReplayIntervention::default();
+        let mut receiver = Receiver::default();
+        assert!(approved.is_manual());
+        approved
+            .approve_step(approved.next_approval().unwrap(), &mut receiver, &latch)
+            .unwrap();
+        assert!(receiver.calls.is_empty());
+        let token = approved.next_approval().unwrap();
+        approved.approve_step(token, &mut receiver, &latch).unwrap();
+        assert_eq!(receiver.calls, [ReplayInput::F8]);
+        assert_eq!(approved.state(), ReplayState::AwaitingOutcome);
+        assert!(approved.next_approval().is_none());
+        assert_eq!(
+            approved.confirm_outcome(token, &latch),
+            Err(ReplayError::Stale)
+        );
+        let confirmation = approved.outcome_confirmation().unwrap();
+        approved.pause().unwrap();
+        approved.resume().unwrap();
+        assert_eq!(
+            approved.confirm_outcome(confirmation, &latch),
+            Err(ReplayError::Stale)
+        );
+        let fresh = approved.outcome_confirmation().unwrap();
+        approved.confirm_outcome(fresh, &latch).unwrap();
+        assert_eq!(approved.state(), ReplayState::Complete);
+        assert_eq!(
+            approved.confirm_outcome(fresh, &latch),
+            Err(ReplayError::Stale)
+        );
+    }
+
+    #[test]
+    fn external_delivery_failure_or_cancellation_cannot_be_confirmed_as_success() {
+        let mut approved = plan(&[F8])
+            .for_external_target()
+            .approve(1, CURRENT)
+            .unwrap();
+        let latch = ReplayIntervention::default();
+        let mut receiver = Receiver {
+            error: Some(ReplayError::HookTimeout),
+            ..Receiver::default()
+        };
+        assert_eq!(
+            approved.approve_step(approved.next_approval().unwrap(), &mut receiver, &latch),
+            Err(ReplayError::HookTimeout)
+        );
+        assert!(approved.outcome_confirmation().is_none());
+        assert!(approved.next_approval().is_none());
+        let mut approved = plan(&[F8])
+            .for_external_target()
+            .approve(1, CURRENT)
+            .unwrap();
+        receiver.error = None;
+        approved
+            .approve_step(approved.next_approval().unwrap(), &mut receiver, &latch)
+            .unwrap();
+        latch.observe(
+            ReplayMonitorPhase::Interactive,
+            ReplayMonitorEvent::EmergencyStop,
+        );
+        assert_eq!(
+            approved.confirm_outcome(approved.outcome_confirmation().unwrap(), &latch),
+            Err(ReplayError::Interrupted("f10"))
+        );
     }
 
     #[test]

@@ -5,8 +5,11 @@ import type { SaveWorkflowText, RecordingDraft, RecordingTarget, SessionCommand,
 import type { AppInfo, PlatformCapabilities, SessionSnapshot } from '../types/foundation';
 import type { ReplayApproval, ReplayPlan, ReplayStatus } from '../features/replay/Replay';
 
-export const prepareReplay = (draft: number, contentRevision: number) =>
-  invoke<ReplayPlan>('prepare_replay', { revision: { draft, contentRevision }, target: 'showhow-controlled-receiver' });
+export const discoverReplayTargets = () => invoke<RecordingTarget[]>('discover_replay_targets');
+export const prepareReplay = (draft: number, contentRevision: number, target: string) =>
+  invoke<ReplayPlan>('prepare_replay', { revision: { draft, contentRevision }, target });
+export const confirmReplayOutcome = (confirmation: ReplayApproval, confirmed: boolean) =>
+  invoke<void>('confirm_replay_outcome', { confirmation, confirmed });
 export const approveReplay = (id: number) => invoke<void>('approve_replay', { id });
 export const approveReplayStep = (approval: ReplayApproval) => invoke<void>('approve_replay_step', { approval });
 export const getReplayStatus = () => invoke<ReplayStatus>('get_replay_status');

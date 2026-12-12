@@ -9,3 +9,10 @@ export function currentReplayApproval(status: ReplayStatus | undefined, disconne
   if (disconnected || status?.phase !== 'waiting' || status.approval?.planId !== status.planId) return null;
   return status.approval;
 }
+
+export function currentReplayConfirmation(status: ReplayStatus | undefined, disconnected: boolean) {
+  const token = status?.confirmation;
+  if (disconnected || !status?.external || status.phase !== 'awaitingOutcome' || !token ||
+    token.planId !== status.planId || token.stepId !== status.step?.id) return null;
+  return token;
+}

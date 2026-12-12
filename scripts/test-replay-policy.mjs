@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canApproveReplayPlan, currentReplayApproval } from '../src/features/replay/replayPolicy.ts';
+import { canApproveReplayPlan, currentReplayApproval, currentReplayConfirmation } from '../src/features/replay/replayPolicy.ts';
 
 test('a blocked or consumed plan cannot be approved in the preview', () => {
   const plan = { id: 1, steps: [{ operation: { kind: 'f8' } }] };
@@ -8,6 +8,18 @@ test('a blocked or consumed plan cannot be approved in the preview', () => {
   assert.equal(canApproveReplayPlan(plan, { planId: 1 }, true), false);
   assert.equal(canApproveReplayPlan(plan, undefined, false), false);
   assert.equal(canApproveReplayPlan({ ...plan, steps: [{ operation: { kind: 'blocked' } }] }, undefined, true), false);
+});
+
+test('external outcome confirmation is scoped to the current connected plan and step', () => {
+  const confirmation = { planId: 3, stepId: 42, version: 2 };
+  const status = { external: true, planId: 3, phase: 'awaitingOutcome', confirmation, step: { id: 42 } };
+  assert.equal(currentReplayConfirmation(status, false), confirmation);
+  assert.equal(currentReplayConfirmation(status, true), null);
+  assert.equal(currentReplayConfirmation({ ...status, external: false }, false), null);
+  assert.equal(currentReplayConfirmation({ ...status, phase: 'paused' }, false), null);
+  assert.equal(currentReplayConfirmation({ ...status, step: { id: 41 } }, false), null);
+  assert.equal(currentReplayConfirmation({ ...status, planId: 4 }, false), null);
+  assert.equal(currentReplayApproval(status, false), null);
 });
 
 test('only a connected current waiting snapshot can offer step approval', () => {

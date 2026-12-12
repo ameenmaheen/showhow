@@ -31,6 +31,8 @@
     "allow-apply-package-review",
     "allow-cancel-pdf-export",
     "allow-get-screenshot-preview",
+    "allow-discover-replay-targets",
+    "allow-confirm-replay-outcome",
     "allow-prepare-replay",
     "allow-approve-replay",
     "allow-approve-replay-step",

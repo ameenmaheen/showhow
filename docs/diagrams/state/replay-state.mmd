@@ -7,7 +7,7 @@
     Starting --> Stopping: Initialization error
     Waiting --> Focusing: Approve executable step
     Waiting --> Waiting: Approve manual checkpoint
-    Focusing --> Dispatching: Receiver in foreground and guards pass
+    Focusing --> Dispatching: Selected target in foreground and guards pass
     Dispatching --> Waiting: Exact receiver delivery confirmed
     Dispatching --> Stopping: Final step, intervention or uncertain delivery
     Waiting --> Paused: Pause
@@ -23,3 +23,8 @@
         Shared toolbar shows current replay status on all pages.
         A failed status read retains the last known plan for Stop.
     end note
+    Dispatching --> AwaitingOutcome: External F8 submitted and hook observed
+    AwaitingOutcome --> Waiting: Confirm outcome and more steps remain
+    AwaitingOutcome --> Stopping: Final confirmation, uncertainty or cancellation
+    AwaitingOutcome --> Paused: Pause and retire confirmation
+    Paused --> AwaitingOutcome: Resume with fresh confirmation
