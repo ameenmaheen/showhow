@@ -1,6 +1,7 @@
 use crate::{
     foundation::AppState,
-    pdf_export::{ExportProgress, ExportState, FileDialog, file_dialog},
+    pdf_export::{ExportProgress, ExportState, FileDialog, SavedExport, file_dialog},
+    persistence::{Library, repository},
 };
 use serde::{Deserialize, Serialize};
 use showhow_core::{AppError, EncodedPreview, PersistenceStatus, WorkflowData};
@@ -22,6 +23,7 @@ pub struct PackageExport {
     revision: u64,
     content_revision: u64,
     include_screenshots: bool,
+    saved: Option<SavedExport>,
 }
 
 #[derive(Serialize)]
@@ -38,11 +40,16 @@ pub async fn export_workflow(
     window: WebviewWindow,
     app: State<'_, AppState>,
     exports: State<'_, ExportState>,
+    library: State<'_, Library>,
     request: PackageExport,
     job_id: u32,
     progress: Channel<ExportProgress>,
 ) -> Result<(), AppError> {
     let service = app.recording.clone().ok_or(AppError::UNSUPPORTED)?;
+    let saved = request
+        .saved
+        .map(|value| Ok::<_, AppError>((repository(&library)?, value.version()?)))
+        .transpose()?;
     let registration = exports.register(job_id)?;
     let (send, receive) = mpsc::sync_channel(1);
     let owner = window.clone();
@@ -55,20 +62,37 @@ pub async fn export_workflow(
         let control = registration.control();
         let path = receive.recv().map_err(|_| AppError::EXPORT_DIALOG)??;
         control.check()?;
-        service.export_package(
-            request.revision,
-            request.content_revision,
-            request.include_screenshots,
-            |data| {
-                if progress.send(ExportProgress::Save).is_err() {
-                    control.cancel();
-                }
-                showhow_infra::export_package(&path, data, control)
-            },
-        )
+        let write = |data| {
+            if progress.send(ExportProgress::Save).is_err() {
+                control.cancel();
+            }
+            showhow_infra::export_package(&path, data, control)
+        };
+        if let Some((repository, (revision, version))) = saved {
+            service.export_saved(
+                repository.as_ref(),
+                revision,
+                &version,
+                request.include_screenshots,
+                write,
+            )
+        } else {
+            service.export_package(
+                request.revision,
+                request.content_revision,
+                request.include_screenshots,
+                write,
+            )
+        }
     })
     .await
     .map_err(|_| AppError::INTERNAL)?
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImportProgress {
+    Validating,
 }
 
 #[tauri::command]
@@ -77,6 +101,7 @@ pub async fn import_workflow(
     app: State<'_, AppState>,
     exports: State<'_, ExportState>,
     packages: State<'_, Packages>,
+    progress: Channel<ImportProgress>,
 ) -> Result<PackageReview, AppError> {
     let service = app.recording.clone().ok_or(AppError::UNSUPPORTED)?;
     let status = service.persistence_status();
@@ -94,6 +119,7 @@ pub async fn import_workflow(
         .map_err(|_| AppError::EXPORT_DIALOG)?;
     let (data, registration) = tauri::async_runtime::spawn_blocking(move || {
         let path = receive.recv().map_err(|_| AppError::EXPORT_DIALOG)??;
+        let _ = progress.send(ImportProgress::Validating);
         let data = showhow_infra::read_package(&path, registration.control())?;
         Ok::<_, AppError>((data, registration))
     })

@@ -28,9 +28,26 @@
     }
   },
   "bundle": {
-    "active": false,
+    "active": true,
     "icon": [
       "icons/icon.ico"
-    ]
+    ],
+    "targets": [
+      "nsis"
+    ],
+    "shortDescription": "Offline task documentation for Windows",
+    "longDescription": "Record approved desktop tasks, edit and redact screenshots, and export or share workflows offline.",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "offlineInstaller"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    },
+    "license": "MIT",
+    "resources": {
+      "../LICENSE": "LICENSE"
+    }
   }
 }

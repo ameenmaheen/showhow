@@ -211,6 +211,7 @@ mod tests {
             width: 640,
             height: 360,
             asset: showhow_core::AssetMetadata {
+                click_marker: None,
                 width: 800,
                 height: 450,
                 source_width: 800,

@@ -60,7 +60,7 @@ try {
   }
   await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await until('Boolean(document.querySelector(".sidebar"))');
-  for (const name of ['Home', 'Record', 'Editor', 'Library', 'Replay', 'Settings']) {
+  for (const name of ['Home', 'Record', 'Editor', 'Library', 'Import Workflow', 'Export Workflow', 'Replay', 'Settings']) {
     await click(name);
     await until('document.querySelectorAll("main h1").length === 1 && document.querySelector("main h1")?.textContent === ' + JSON.stringify(name === "Record" ? "Recording" : name));
     assert.equal(await evaluate('(() => { const m=document.querySelector("main"); return !!m && m.scrollWidth <= m.clientWidth+1; })()'), true, name + ' horizontal overflow');
@@ -68,12 +68,30 @@ try {
       await until('document.querySelectorAll(".step-navigation button").length === 24');
       await evaluate('(() => { const Step=document.querySelectorAll(".step-navigation button")[7]; Step.scrollIntoView({block:"nearest"}); Step.click(); })()');
       await until('document.querySelector(".step-navigation [aria-current=step]")?.textContent.includes("8.")');
+      await click('Show screenshot');
+      await until('document.querySelector(".capture-marker-stage img")?.naturalWidth === 320 && Boolean(document.querySelector(".capture-marker"))');
+      assert.equal(await evaluate('(() => { const image=document.querySelector(".capture-marker-stage img").getBoundingClientRect(); const marker=document.querySelector(".capture-marker").getBoundingClientRect(); return Math.abs(marker.left+marker.width/2-(image.left+image.width*64.5/320))<1 && Math.abs(marker.top+marker.height/2-(image.top+image.height*90.5/180))<1; })()'), true, 'click marker follows image scale');
+      await evaluate('document.querySelector(".capture-marker-toggle input").click()');
+      await until('!document.querySelector(".capture-marker")');
+      await evaluate('document.querySelector(".capture-marker-toggle input").click()');
+      await until('Boolean(document.querySelector(".capture-marker"))');
     }
-    if (name === 'Library') await until('document.querySelectorAll(".library-row").length === 3');
+    if (name === 'Library' || name === 'Export Workflow') {
+      await until('document.querySelectorAll(".library-row").length === 3');
+      await until('[...document.querySelectorAll(".library-actions button")].filter(button => button.getAttribute("aria-label")?.startsWith("Export PDF for ")).length === 3');
+      await until('[...document.querySelectorAll(".library-actions button")].filter(button => button.getAttribute("aria-label")?.startsWith("Export .showhow for ")).length === 3');
+    }
+    if (name === 'Import Workflow') await until('document.querySelector("main button")?.textContent === "Choose .showhow file"');
+    if (name === 'Settings') await until('document.querySelector("main")?.textContent.includes("Created by Ameen Maheen.") && document.querySelector("main")?.textContent.includes("MIT License")');
     await capture(name.toLowerCase());
   }
   await click('Library');
+  await click('Refresh library');
   await until('document.querySelectorAll(".library-row").length === 3');
+  await evaluate('(() => { const select=document.querySelector(".library-filters select"); select.value="ascending"; select.dispatchEvent(new Event("change",{bubbles:true})); })()');
+  await until('document.querySelector(".library-summary strong")?.textContent === "Synthetic workflow 1"');
+  await evaluate('(() => { const select=document.querySelector(".library-filters select"); select.value="descending"; select.dispatchEvent(new Event("change",{bubbles:true})); })()');
+  await until('document.querySelector(".library-summary strong")?.textContent === "Synthetic workflow 3"');
   await evaluate('document.querySelector(".library-actions .danger-action").click()');
   await until('Boolean(document.querySelector("dialog:modal"))');
   await capture('delete-confirmation');

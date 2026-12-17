@@ -124,7 +124,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Production build failed.' }
 
 ## Next task and source reading
 
-REC-001 has not started. The next proposed slice is to specify recording target discovery and the explicit recording lifecycle, then implement those together with controlled tests. Start with [core types and coordinator](../../crates/showhow-core/src/lib.rs), [adapter selection](../../crates/showhow-platform/src/lib.rs), [Tauri startup](../../src-tauri/src/main.rs), and [IPC DTOs and handlers](../../src-tauri/src/foundation.rs).
+REC-001 has not started. The next proposed slice is to specify recording target discovery and the explicit recording lifecycle, then implement those together with controlled tests. Start with [core types and coordinator](../../../crates/showhow-core/src/lib.rs), [adapter selection](../../../crates/showhow-platform/src/lib.rs), [Tauri startup](../../../src-tauri/src/main.rs), and [IPC DTOs and handlers](../../../src-tauri/src/foundation.rs).
 
 ## Git diff summary
 

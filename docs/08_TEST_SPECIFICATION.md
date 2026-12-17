@@ -1,5 +1,7 @@
 # Test specification
 
+[ShowHow documentation home](../README.md)
+
 UX-001-FIX adds blank-description and persistent record identity regressions. The isolated WebView fixture is used for visual checks at 880 × 700 and 1280 × 800. See the [FIX report](review-artifacts/2026-12-08/UX-001-FIX_IMPLEMENTATION_REPORT.md).
 
 UX-001 library regression follows the production WebView through save, list, reopen and confirmed delete in an isolated library. Verify the open draft survives removal, pending text and active recording or replay block deletion, Cancel leaves the file intact, and external exports are untouched. See the [UX-001 report](review-artifacts/2026-12-08/UX-001_IMPLEMENTATION_REPORT.md).
@@ -141,3 +143,39 @@ Automated tests cover manual conversion, stale and reused confirmation tokens, p
 Independent source review passed. The user confirmed Windows 11 TC01?TC08 passed, including normal controlled-receiver replay and physical F10 exact counts.
 
 The original TC07C run submitted F8 while the Find dialog was visible. Actual worksheet focus was unconfirmed. The Format Cells dialog retest passed with cancellation reason `geometry_change`. This evidence leaves Find-dialog behavior unqualified. Keep this original observation separate from the passing retest. The native stop-latch and dispatch-intervention runs are separate from the physical F10 result.
+
+## RPL-002B worksheet click regression
+
+Test exact client-pixel mapping and boundary rejection, legacy and qualified saved/portable metadata, wrong targets, stale approval reuse, cancellation and separate-process exact click counts. Release requires the [blank Excel acceptance procedure](review-artifacts/2026-12-12/RPL-002B_IMPLEMENTATION_REPORT.md#desktop-acceptance) and independent source review.
+
+### RPL-002B-FIX TC01 handoff retest
+
+The original Excel run stopped twice with `unexpected_input` after Alt+Tab and before the user saw movement or a selection. The corrected build requires a quiet handoff and distinguishes five intervention categories. Test Alt+Tab with the modifier held briefly and then released. Verify one approved click selects the expected blank cell, followed by explicit confirmation. Separately verify F10 remains effective during handoff and unexpected input still cancels an armed dispatch. See [the FIX report](review-artifacts/2026-12-12/RPL-002B-FIX_IMPLEMENTATION_REPORT.md).
+
+### RPL-002B-FIX2 tagged movement and off-center counts
+
+The external click fixture exercises nine distinct off-center client points and asserts nine button-downs, nine releases and zero F8 events. It prints the fixture display mode and verifies the exact cursor position before each click. The fixture covers the Windows adapter and controlled target, while the failing integrated Excel TC01 remains a separate retest. See [the FIX2 report](review-artifacts/2026-12-12/RPL-002B-FIX2_IMPLEMENTATION_REPORT.md).
+
+### RPL-002B-FIX3 transport regression
+
+Test native movement with a wide source seed and exact nine-click receiver counts. The core regression verifies that a truncated received tag remains a mismatch. The opt-in integrated Tauri test targets only an explicitly supplied disposable blank Excel workbook and uses the actual Replay page commands. Run it with the bundled frontend and the Cargo custom-protocol feature. See [FIX3 evidence](review-artifacts/2026-12-12/RPL-002B-FIX3_IMPLEMENTATION_REPORT.md).
+
+### RPL-002B-FIX4 approval-path comparison
+
+Exercise both mouse and keyboard activation through the bundled Replay UI, including an Alt+Tab handoff. A late approval-button release must restart the quiet handoff. Once dispatch is armed, a tagged release without its press must stop, even if Excel selected a cell. The debug-only bounded trace separates approval input from replay edges. See [FIX4 evidence and retest steps](review-artifacts/2026-12-12/RPL-002B-FIX4_IMPLEMENTATION_REPORT.md).
+
+### UX-002 feedback regression
+
+Verify explicit severity, safe failure text, diagnostics, known impact and available recovery. Browser coverage checks inline feedback, modal containment, focus return, Escape and the single OK control. See [the acceptance matrix](09_UI_UX_SPECIFICATION.md#ux-002-actionable-feedback) for screen-specific Windows checks.
+
+## VIS-001 and release acceptance
+
+Automated evidence covers source-frame fraction conversion and bounds, storage and package marker round trips and vector annotation over unchanged decoded PDF image pixels. Desktop coverage remains pending for the actual Editor marker at different preview sizes and DPI, and for the clean offline installer lifecycle. Run the two grouped cases in the dated release readiness report, using harmless synthetic content.
+
+## RPL-003 and UX-003 acceptance
+
+Use [the combined implementation report](review-artifacts/2026-12-17/RPL-003_UX-003_IMPLEMENTATION_REPORT.md) for Calculator qualification, direct Library export and the import confirmation checks.
+
+## RPL-004 debug acceptance
+
+Use the [combined report](review-artifacts/2026-12-17/RPL-004_UX-004_IMPLEMENTATION_REPORT.md) for the exact debug launch and tests for automatic or manually completed foreground handoff. Windows may deny either foreground request.

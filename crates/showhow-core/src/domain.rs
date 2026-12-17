@@ -91,6 +91,46 @@ pub struct TargetPoint {
     pub y: i32,
     pub width: i32,
     pub height: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub qualification: Option<ClickQualification>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClickProfile {
+    ExcelWorksheet,
+    WindowsCalculator,
+    #[serde(other)]
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ClickQualification {
+    pub profile: ClickProfile,
+    pub dpi: u32,
+    pub system_dpi: u32,
+}
+
+/// Trusted runtime compatibility data, kept out of workflow storage.
+#[derive(Clone, Copy)]
+pub struct ReplayClickContext {
+    pub width: i32,
+    pub height: i32,
+    pub qualification: ClickQualification,
+}
+
+impl TargetPoint {
+    pub fn qualifies_for(&self, context: ReplayClickContext) -> bool {
+        self.space == CoordinateSpace::TargetClientPixels
+            && (self.width, self.height) == (context.width, context.height)
+            && (0..self.width).contains(&self.x)
+            && (0..self.height).contains(&self.y)
+            && context.qualification.profile != ClickProfile::Unknown
+            && context.qualification.dpi != 0
+            && context.qualification.system_dpi != 0
+            && self.qualification == Some(context.qualification)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

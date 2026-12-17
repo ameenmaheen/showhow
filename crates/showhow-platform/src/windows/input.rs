@@ -1,6 +1,7 @@
 use super::{
-    catalog::{Identity, TargetProcess, WindowsRecording},
+    catalog::{ExternalReplayTarget, Identity, TargetProcess, WindowsRecording, recording_profile},
     indicator::Indicator,
+    replay::{external_click_at, target_click_dpi},
 };
 use showhow_core::{
     Action, AppError, CoordinateSpace, InputBatch, InputListener, InputSample, MouseButton,
@@ -30,6 +31,7 @@ thread_local! {
 
 struct CallbackState {
     target: Identity,
+    click_profile: Option<ExternalReplayTarget>,
     accepting: bool,
     recording: bool,
     armed_since: Option<u32>,
@@ -97,6 +99,7 @@ impl InputListener for Listener {
         CALLBACK.with_borrow_mut(|state| {
             *state = Some(CallbackState {
                 target: self.target,
+                click_profile: recording_profile(self.target),
                 accepting: false,
                 recording: false,
                 armed_since: None,
@@ -325,11 +328,7 @@ fn on_key(key: Key, mask: u8, message: u32, flags: u32, event_tick: u32) {
         first = state.held & mask == 0;
         state.held |= mask;
     });
-    if !first || flags & LLKHF_ALTDOWN != 0
-        // Query only modifier state; never translate keys to text.
-        || [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN]
-            .into_iter().any(|modifier| unsafe { GetAsyncKeyState(i32::from(modifier)) } < 0)
-    {
+    if !first || flags & LLKHF_ALTDOWN != 0 || modifiers_held() {
         return;
     }
     match key {
@@ -352,6 +351,13 @@ fn on_key(key: Key, mask: u8, message: u32, flags: u32, event_tick: u32) {
     }
 }
 
+fn modifiers_held() -> bool {
+    // Query only modifier state; never translate keys to text.
+    [VK_CONTROL, VK_SHIFT, VK_MENU, VK_LWIN, VK_RWIN]
+        .into_iter()
+        .any(|modifier| unsafe { GetAsyncKeyState(i32::from(modifier)) } < 0)
+}
+
 unsafe extern "system" fn mouse_event(code: i32, message: WPARAM, data: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32
         && data != 0
@@ -364,7 +370,7 @@ unsafe extern "system" fn mouse_event(code: i32, message: WPARAM, data: LPARAM) 
         let event = unsafe { &*(data as *const MSLLHOOKSTRUCT) };
         if event.flags & LLMHF_INJECTED == 0
             && let Some(target) = active_target(event.time)
-            && let Some(point) = local_point(target, event.pt)
+            && let Some(point) = local_point(target, event.pt, message as u32 == WM_LBUTTONDOWN)
             && let Some(action) = mouse_action(message as u32, event.mouseData, point)
         {
             with_state(|state| state.push(action));
@@ -379,7 +385,7 @@ fn foreground_matches(target: Identity) -> bool {
         && target.matches()
 }
 
-fn local_point(target: Identity, mut point: POINT) -> Option<TargetPoint> {
+fn local_point(target: Identity, mut point: POINT, left_click: bool) -> Option<TargetPoint> {
     let mut rect = RECT::default();
     let over_indicator = CALLBACK.with_borrow(|slot| {
         slot.as_ref()
@@ -392,6 +398,15 @@ fn local_point(target: Identity, mut point: POINT) -> Option<TargetPoint> {
     if over_indicator || !foreground_matches(target) {
         return None;
     }
+    let profile = CALLBACK.with_borrow(|slot| slot.as_ref().and_then(|state| state.click_profile));
+    let qualification = profile
+        .filter(|profile| {
+            left_click
+                && !modifiers_held()
+                && profile.matches_content()
+                && external_click_at(*profile, point)
+        })
+        .and_then(|profile| target_click_dpi(target.hwnd(), profile.profile()));
     // Hit test the event's supplied position, then map it into the selected client.
     let fits = unsafe {
         let hit = WindowFromPoint(point);
@@ -408,6 +423,8 @@ fn local_point(target: Identity, mut point: POINT) -> Option<TargetPoint> {
         return None;
     }
     Some(TargetPoint {
+        qualification: qualification
+            .filter(|stamp| target_click_dpi(target.hwnd(), stamp.profile) == Some(*stamp)),
         space: CoordinateSpace::TargetClientPixels,
         x: point.x,
         y: point.y,
@@ -473,6 +490,7 @@ mod tests {
     #[test]
     fn mouse_actions_keep_signed_wheel_delta_and_ignore_motion() {
         let point = TargetPoint {
+            qualification: None,
             space: CoordinateSpace::TargetClientPixels,
             x: 10,
             y: 20,

@@ -1,5 +1,7 @@
 # Interface specification
 
+[ShowHow documentation home](../README.md)
+
 ## Implemented commands
 
 UX-001 adds `delete_workflow` for the trusted local main WebView. It requires an explicit confirmation flag, a validated library workflow ID, stored revision and current coordinator revision. Paths and export destinations are absent from the request. The backend rejects conflicting operations and stale versions.
@@ -103,3 +105,33 @@ Library entries now expose nullable modifiedAtMs as milliseconds since Unix epoc
 - `prepare_replay` accepts the controlled receiver or a current external selector. The window identity and profile remain backend-owned. Plan and step approval keep their existing revision semantics.
 - `confirm_replay_outcome` accepts a plan ID, step ID and version in `confirmation`, plus the user's boolean `confirmed`. A false value stops the run as uncertain. This command never dispatches input.
 - Replay status adds `external`, phase `awaitingOutcome`, an optional `confirmation`, and outcome values `submittedAndObserved`, `userConfirmed`, and `failedOrUncertain`. The existing progress event and periodic status reads carry the same fields.
+
+## RPL-002B optional click metadata
+
+The existing left-click point keeps physical client coordinates and dimensions and may include `qualification: { profile: "excelWorksheet", dpi: number, systemDpi: number }`. Replay preview uses the same step-approval and outcome-confirmation commands. Preview shows the client pixel for an executable click. Absence, an unfamiliar profile or incompatible runtime geometry produces a manual checkpoint. Imported metadata remains untrusted and cannot authorize input or bypass runtime checks. Existing records and packages remain readable. Older builds with strict readers may reject new qualified records or packages.
+
+### Replay intervention diagnostics
+
+First-fault input reasons are bounded codes: `unexpected_keyboard`, `unexpected_mouse_move`, `unexpected_mouse_button`, `unexpected_mouse_wheel` and `unexpected_synthetic_input`. If input or focus changed in the final pre-submission handoff check, `replay_handoff_unstable` means no input was submitted. No key code, input text, event coordinates or native metadata are exposed in these diagnostic codes.
+
+### RPL-002B-FIX2 synthetic input diagnostics
+
+A synthetic event with no active native expectation reports `unexpected_synthetic_input`. During an expected submission, zero tag reports `synthetic_tag_missing` and a different nonzero tag reports `synthetic_tag_mismatch`. A matching movement tag with a different pixel reports `synthetic_pointer_mismatch`. An invalid, out-of-order or duplicate edge reports `synthetic_edge_mismatch`. A different tag can reflect an unrelated injector or a corrupted tag. The diagnostic cannot distinguish those origins. No tag values, cursor coordinates or raw key codes are returned.
+
+### RPL-002B-FIX3 synthetic failure stage
+
+Synthetic intervention codes retain their existing identifiers. Their user-safe messages identify whether the first mismatch was observed before native submission, during pointer movement, before the click pair, during the click pair or during the keyboard pair. When an expected wide tag and a rejected received tag share only their low 32 bits, the diagnostic can report that fact. No tag values or event payloads are exposed.
+
+### RPL-002B-FIX4 release observed without press
+
+The backend reports `synthetic_click_down_unobserved` when the release carries the exact active click tag but arrives without the expected press. This is terminal, and the click may already have affected the target. The status grants no outcome confirmation and never retries.
+
+### FIX5 replay compatibility diagnostics
+
+An external click converted into a manual checkpoint can include `clickMismatch` on the preview step. If live revalidation stops an active click and a numeric mismatch can be measured, the stopped status carries the same detail. It contains a stable reason and the recorded and current client width, height, window DPI and system DPI. Unknown readings are displayed as unavailable. These fields are diagnostic and grant no replay authorization. FUT-001 tracks a separate future resize approval flow.
+
+## RPL-003 and UX-003 contracts
+
+- Replay status includes the backend target display name. Calculator records can carry the optional `windowsCalculator` profile. Older packages without a profile and unrecognized profiles remain importable, with incompatible clicks shown as manual. Manual review has an explicit selector and creates a plan without dispatchable operations.
+- `export_pdf` accepts either the existing draft request or a saved request with `revision`, `id`, and `storedRevision`. `export_workflow` accepts the existing request with an optional `saved` object of that shape. The coordinator checks session and stored revisions after the native dialog. Destination remains dialog-owned.
+- `import_workflow` reports a validating phase via the progress channel after the native picker returns. Candidate preview and revision-checked approval still precede publication.

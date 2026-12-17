@@ -1,5 +1,6 @@
 import type { CapabilityStatus, PlatformCapabilities, SessionSnapshot } from '../../types/foundation';
 import { useFoundation } from './useFoundation';
+import { Feedback } from '../../components/Feedback';
 
 const labels: Record<keyof PlatformCapabilities, string> = {
   recording: 'Recording',
@@ -31,10 +32,7 @@ export function Home({ session, connectionError }: { session?: SessionSnapshot; 
 
       {view.status === 'loading' && <p role="status">Loading application information…</p>}
       {view.status === 'error' && (
-        <section className="panel">
-          <p role="alert">ShowHow could not load application information.</p>
-          <button type="button" onClick={retry}>Retry</button>
-        </section>
+        <Feedback details={view.feedback} actions={<button type="button" onClick={retry}>Retry</button>} />
       )}
       {view.status === 'ready' && (
         <>

@@ -1,5 +1,7 @@
 # Learning the production foundation
 
+[ShowHow documentation home](../../README.md)
+
 A Cargo workspace gives related packages one root manifest, dependency resolution lockfile and target directory. A package is described by a Cargo.toml. A crate is a Rust compilation unit, such as a library rooted at `lib.rs` or an executable rooted at `main.rs`. Modules organize code inside a crate and scope visibility.
 
 Read these files in order:

@@ -1,5 +1,8 @@
-use crate::foundation::AppState;
-use serde::Serialize;
+use crate::{
+    foundation::AppState,
+    persistence::{Library, repository},
+};
+use serde::{Deserialize, Serialize};
 use showhow_core::{AppError, ExportControl, ExportRequest};
 use std::{
     path::PathBuf,
@@ -102,17 +105,51 @@ pub enum ExportProgress {
     Save,
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SavedExport {
+    pub revision: u64,
+    id: String,
+    stored_revision: u64,
+}
+
+impl SavedExport {
+    pub(crate) fn version(self) -> Result<(u64, showhow_core::StoredVersion), AppError> {
+        Ok((
+            self.revision,
+            showhow_core::StoredVersion {
+                id: showhow_core::WorkflowId::parse(self.id)?,
+                revision: self.stored_revision,
+            },
+        ))
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum PdfExportSource {
+    Draft(ExportRequest),
+    Saved(SavedExport),
+}
+
 #[tauri::command]
 pub async fn export_pdf(
     window: WebviewWindow,
     app: State<'_, AppState>,
     exports: State<'_, ExportState>,
-    request: ExportRequest,
+    library: State<'_, Library>,
+    request: PdfExportSource,
     job_id: u32,
     progress: Channel<ExportProgress>,
 ) -> Result<(), AppError> {
     let service = app.recording.clone().ok_or(AppError::UNSUPPORTED)?;
-    service.check_pdf_export(&request)?;
+    let destination_source = match request {
+        PdfExportSource::Draft(request) => {
+            service.check_pdf_export(&request)?;
+            Ok(request)
+        }
+        PdfExportSource::Saved(saved) => Err((repository(&library)?, saved.version()?)),
+    };
     let registration = exports.register(job_id)?;
     let (send, receive) = mpsc::sync_channel(1);
     let owner = window.clone();
@@ -127,28 +164,51 @@ pub async fn export_pdf(
         let control = &registration.job.control;
         let destination = receive.recv().map_err(|_| AppError::EXPORT_DIALOG)??;
         control.check()?;
-        let lease = service.begin_pdf_export(&request)?;
-        if progress
-            .send(ExportProgress::Render {
-                completed: 0,
-                total: lease.snapshot().steps.len(),
-            })
-            .is_err()
-        {
-            control.cancel();
-        }
-        let bytes = showhow_infra::render_pdf(lease.snapshot(), control, |completed, total| {
+        let render = |snapshot: &showhow_core::ExportSnapshot| {
+            if snapshot.steps.is_empty() {
+                return Err(AppError::EXPORT_EMPTY);
+            }
             if progress
-                .send(ExportProgress::Render { completed, total })
+                .send(ExportProgress::Render {
+                    completed: 0,
+                    total: snapshot.steps.len(),
+                })
                 .is_err()
             {
                 control.cancel();
             }
-        })?;
-        if progress.send(ExportProgress::Save).is_err() {
-            control.cancel();
+            let bytes = showhow_infra::render_pdf(snapshot, control, |completed, total| {
+                if progress
+                    .send(ExportProgress::Render { completed, total })
+                    .is_err()
+                {
+                    control.cancel();
+                }
+            })?;
+            if progress.send(ExportProgress::Save).is_err() {
+                control.cancel();
+            }
+            showhow_infra::save_pdf(&destination, &bytes, control)
+        };
+        match destination_source {
+            Ok(request) => render(service.begin_pdf_export(&request)?.snapshot()),
+            Err((repository, (revision, version))) => {
+                service.export_saved(repository.as_ref(), revision, &version, true, |workflow| {
+                    render(&showhow_core::ExportSnapshot {
+                        title: workflow.title,
+                        description: workflow.description,
+                        steps: workflow
+                            .steps
+                            .into_iter()
+                            .map(|step| showhow_core::ExportStep {
+                                instruction: step.instruction,
+                                image: step.image,
+                            })
+                            .collect(),
+                    })
+                })
+            }
         }
-        showhow_infra::save_pdf(&destination, &bytes, control)
     })
     .await
     .map_err(|_| AppError::EXPORT_FAILED)?

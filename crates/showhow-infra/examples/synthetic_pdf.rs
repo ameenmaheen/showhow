@@ -28,7 +28,8 @@ fn main() -> std::process::ExitCode {
                 instruction: "Open the sample workspace. Confirm the synthetic token region is covered by the permanent black rectangle. Keep the colored status rows visible.".into(),
                 image: Some(ScreenshotAsset {
                     rgba: pixels,
-                    metadata: AssetMetadata { width: 760, height: 390, source_width: 760, source_height: 390, dpi: 96, coordinate_space: ImageCoordinateSpace::TargetWindowPixels }
+                    metadata: AssetMetadata {
+                click_marker: None, width: 760, height: 390, source_width: 760, source_height: 390, dpi: 96, coordinate_space: ImageCoordinateSpace::TargetWindowPixels }
                 }),
             },
             ExportStep {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import type { RedactionSelection } from '../../types/recording';
+import { Feedback } from '../../components/Feedback';
 
 export interface RedactionControls {
   width: number;
@@ -24,6 +25,9 @@ export function RedactionSurface({ url, controls, cancel }: {
   const drag = useRef<{ pointer: number; selection: RedactionSelection } | undefined>(undefined);
   const [selection, setSelection] = useState<RedactionSelection>();
   const [dragging, setDragging] = useState(false);
+  const [resized, setResized] = useState(false);
+  const hadSelection = useRef(false);
+  hadSelection.current = selection !== undefined;
 
   function clear() {
     drag.current = undefined;
@@ -37,7 +41,10 @@ export function RedactionSurface({ url, controls, cancel }: {
     let last = element.getBoundingClientRect();
     const observer = new ResizeObserver(() => {
       const next = element.getBoundingClientRect();
-      if (last.width !== next.width || last.height !== next.height) clear();
+      if (last.width !== next.width || last.height !== next.height) {
+        if (hadSelection.current) setResized(true);
+        clear();
+      }
       last = next;
     });
     observer.observe(element);
@@ -52,6 +59,7 @@ export function RedactionSurface({ url, controls, cancel }: {
     const { left, top, right, bottom } = imageBounds(controls.width, controls.height, viewport);
     if (point.x < left || point.x > right || point.y < top || point.y > bottom) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    setResized(false);
     const next = { viewport, start: point, end: point };
     drag.current = { pointer: event.pointerId, selection: next };
     setDragging(true);
@@ -82,8 +90,11 @@ export function RedactionSurface({ url, controls, cancel }: {
   const hasArea = selection && selection.start.x !== selection.end.x && selection.start.y !== selection.end.y;
   return (
     <div className="redaction-editor">
-      <p>Drag over the area to remove, or focus the screenshot and use the arrow keys. Hold Shift to resize the selection.
-        Applying redaction permanently replaces those pixels with black. There is no undo.</p>
+      <Feedback details={{ severity: 'warning', title: 'Permanent redaction',
+        message: 'Applying redaction permanently replaces the selected pixels with black.',
+        resolution: 'Drag inside the screenshot or focus it and use the arrow keys. Hold Shift to resize the selection.' }} announce={false} />
+      {resized && !selection && <Feedback details={{ severity: 'warning', title: 'Selection cleared',
+        message: 'The screenshot preview changed size.', resolution: 'Draw the selection again.' }} />}
       <div ref={stage} className="redaction-stage" tabIndex={controls.disabled ? -1 : 0}
         aria-label="Screenshot selection. Arrow keys move. Shift and arrow keys resize."
         onKeyDown={(event) => {
@@ -91,6 +102,7 @@ export function RedactionSurface({ url, controls, cancel }: {
           const dy = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
           if (controls.disabled || dragging || (!dx && !dy)) return;
           event.preventDefault();
+          setResized(false);
           const { width, height } = event.currentTarget.getBoundingClientRect();
           const viewport = { width, height };
           const { left, top, right, bottom } = imageBounds(controls.width, controls.height, viewport);
@@ -116,11 +128,18 @@ export function RedactionSurface({ url, controls, cancel }: {
         }} />}
       </div>
       <div className="recording-controls">
-        <button type="button" disabled={controls.disabled || dragging || !hasArea} onClick={() => {
+        <button type="button" disabled={controls.disabled || dragging || !hasArea}
+          aria-describedby={controls.disabled || dragging || !hasArea ? 'redaction-apply-feedback' : undefined}
+          onClick={() => {
           if (selection) void controls.apply(selection).then((applied) => { if (applied) cancel(); });
         }}>Apply permanent redaction</button>
         <button type="button" onClick={cancel} disabled={controls.disabled}>Cancel selection</button>
       </div>
+      {(controls.disabled || dragging || !hasArea) && <Feedback id="redaction-apply-feedback" details={{
+        severity: 'info', title: 'Apply redaction is unavailable',
+        message: controls.disabled ? 'Wait for the draft to become editable.'
+          : dragging ? 'Release the pointer to finish selecting the area.' : 'Select an area with a nonzero width and height.',
+      }} />}
     </div>
   );
 }

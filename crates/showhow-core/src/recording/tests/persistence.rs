@@ -460,7 +460,7 @@ fn external_replay_requires_fresh_plan_after_library_load_and_package_import() {
                 TargetId("qualified-fixture".into()),
             )
             .unwrap()
-            .for_external_target()
+            .for_external_target(None)
     };
 
     let mut previous_confirmation = None;
@@ -510,4 +510,70 @@ fn external_replay_requires_fresh_plan_after_library_load_and_package_import() {
         }
     }
     assert_eq!(observer.0, 3);
+}
+
+#[test]
+fn saved_export_validates_revision_and_blocks_pre_redaction_pixels_without_replacing_draft() {
+    let (service, _, _) = redaction_fixture(1);
+    let repository = Repository {
+        stored: Mutex::new(None),
+        on_save: &|| Ok(()),
+        fail_load: AtomicBool::new(false),
+    };
+    let status = service.persistence_status();
+    let saved = service
+        .save_workflow(&repository, status.revision, status.content_revision, None)
+        .unwrap();
+    let version = saved.stored.unwrap();
+    let command = redaction_command(&service, 0);
+    let session = command.session_id;
+    service.redact_screenshot(command).unwrap();
+    let current = service.persistence_status();
+    assert!(current.previous_pixels_may_be_sensitive);
+    assert_eq!(
+        service
+            .export_saved(&repository, current.revision, &version, true, |_| Ok(()))
+            .unwrap_err()
+            .code,
+        "export_saved_pixels"
+    );
+    let stale = StoredVersion {
+        revision: version.revision + 1,
+        ..version.clone()
+    };
+    assert_eq!(
+        service.export_saved(&repository, current.revision, &stale, false, |_| Ok(())),
+        Err(AppError::STALE)
+    );
+    service
+        .export_saved(&repository, current.revision, &version, false, |workflow| {
+            assert!(workflow.steps.iter().all(|step| step.image.is_none()));
+            assert!(service.persistence_status().busy);
+            Ok(())
+        })
+        .unwrap();
+    assert!(!service.persistence_status().busy);
+    assert_eq!(service.draft().unwrap().session_id, session);
+    assert!(service.persistence_status().dirty);
+    let saved = service
+        .save_workflow(
+            &repository,
+            current.revision,
+            current.content_revision,
+            None,
+        )
+        .unwrap();
+    service
+        .export_saved(
+            &repository,
+            saved.revision,
+            &saved.stored.unwrap(),
+            true,
+            |workflow| {
+                let asset = workflow.steps[0].image.as_ref().unwrap();
+                assert_eq!(&asset.rgba[(7 + 1) * 4..(7 + 2) * 4], &[0, 0, 0, 255]);
+                Ok(())
+            },
+        )
+        .unwrap();
 }

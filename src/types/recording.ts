@@ -8,7 +8,8 @@ export interface SessionCommand {
   revision: number;
 }
 
-interface TargetPoint {
+export interface TargetPoint {
+  qualification?: { profile: 'excelWorksheet' | 'windowsCalculator' | 'unknown'; dpi: number; systemDpi: number };
   space: 'targetClientPixels';
   x: number;
   y: number;
@@ -52,7 +53,8 @@ export interface RecordingDraft {
   outcome: { status: 'complete' } | { status: 'incomplete'; error: AppError } | null;
 }
 
-interface ScreenshotAssetMetadata {
+export interface ScreenshotAssetMetadata {
+  clickMarker?: [number, number];
   width: number;
   height: number;
   sourceWidth: number;

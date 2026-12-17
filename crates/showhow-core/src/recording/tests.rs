@@ -584,6 +584,7 @@ impl crate::ScreenshotCapture for Adapter {
             return Err(error);
         }
         Ok(crate::ScreenshotFrame {
+            click_marker: None,
             rgba: vec![0; 4],
             dpi: 96,
             width: 1,
@@ -1068,6 +1069,7 @@ fn test_asset(width: u32, height: u32) -> crate::ScreenshotAsset {
     crate::ScreenshotAsset {
         rgba: vec![0; width as usize * height as usize * 4],
         metadata: crate::AssetMetadata {
+            click_marker: None,
             width,
             height,
             source_width: width,

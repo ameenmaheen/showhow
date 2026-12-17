@@ -92,6 +92,19 @@ textarea { resize: vertical; }
   border-radius: 1.1rem; padding: 1.25rem; box-shadow: 0 .6rem 2rem #20305032; }
 .confirmation-dialog::backdrop { background: #29365066; }
 .confirmation-dialog > button { margin-top: .8rem; }
+.feedback { --feedback-ink: #274575; --feedback-fill: #edf3ff; --feedback-border: #adc6ea;
+  min-width: 0; margin: .55rem 0; padding: .55rem .75rem; color: var(--feedback-ink);
+  background: var(--feedback-fill); border: 1px solid var(--feedback-border);
+  border-inline-start-width: .25rem; border-radius: .55rem; overflow-wrap: anywhere; }
+.feedback[data-severity=warning] { --feedback-ink: #634500; --feedback-fill: #fff5da; --feedback-border: #d3aa57; }
+.feedback[data-severity=error] { --feedback-ink: #802633; --feedback-fill: #fff0f1; --feedback-border: #dba1a8; }
+.feedback[data-severity=success] { --feedback-ink: #205c3d; --feedback-fill: #eaf7ef; --feedback-border: #9cccb0; }
+.feedback-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .5rem; }
+.feedback-severity { font-size: .8rem; font-weight: 700; }
+.feedback p { margin-top: .3rem; }
+.feedback-code { font-size: .82rem; }
+.feedback-actions { margin-top: .45rem; }
+.operation-toolbar > .feedback { flex: 1 0 100%; margin: 0; }
 [role=alert] { color: #8b2937; }
 @media (max-width: 680px) {
   .shell { grid-template-columns: 4.7rem minmax(0, 1fr); }
@@ -102,3 +115,13 @@ textarea { resize: vertical; }
   .step-workspace, .library-row { grid-template-columns: minmax(0, 1fr); }
   .step-navigation { max-height: 20dvh; }
 }
+
+.capture-marker-toggle { display: block; margin-top: .5rem; }
+.capture-marker-stage { position: relative; width: fit-content; max-width: 100%; overflow: hidden; margin-top: .5rem; }
+.capture-marker-stage .capture-preview { margin: 0; }
+.capture-marker { position: absolute; width: 20px; height: 20px; border-radius: 50%; border: 3px solid #0077d6; box-shadow: 0 0 0 2px #fff; transform: translate(-50%, -50%); pointer-events: none; }
+
+.step-navigation button { display: grid; grid-template-columns: 2.3ch minmax(0, 1fr); gap: .45rem; align-items: baseline; }
+.step-number { font-variant-numeric: tabular-nums; text-align: end; }
+.replay-plan-steps { max-height: min(19rem, 42dvh); overflow: auto; padding-inline-start: 1.75rem; }
+.replay-plan-steps > li + li { margin-top: .45rem; }

@@ -1,4 +1,6 @@
 # Product requirements
+
+[ShowHow documentation home](../README.md)
 ## MVP
 - Explicit start/pause/resume/stop and visible recording indicator. Capture clicks, non-sensitive allowlisted shortcuts, window identity and relevant screenshots. No raw typing capture; provide manual text parameters where appropriate.
 - Create editable steps using deterministic templates; edit labels, reorder/delete steps, review and redact screenshots. Export a readable PDF with instructions and annotated images.

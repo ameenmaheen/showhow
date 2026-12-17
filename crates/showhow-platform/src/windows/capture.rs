@@ -6,10 +6,12 @@ use showhow_core::{
 use std::{cell::OnceCell, sync::Mutex};
 use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize};
 use windows_sys::Win32::{
-    Foundation::{HWND, RECT},
+    Foundation::{HWND, POINT, RECT},
     Graphics::{
         Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
-        Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow},
+        Gdi::{
+            ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONULL, MONITORINFO, MonitorFromWindow,
+        },
     },
     UI::{
         HiDpi::{
@@ -86,6 +88,7 @@ struct Geometry {
     window: Bounds,
     frame: Bounds,
     client: Bounds,
+    client_origin: (i32, i32),
     monitor: Bounds,
     dpi: u32,
 }
@@ -94,6 +97,7 @@ pub(super) struct WindowCapture {
     target: Identity,
     expected: Geometry,
     indicator: usize,
+    click_marker: Option<[u32; 2]>,
 }
 
 impl WindowCapture {
@@ -113,6 +117,7 @@ impl WindowCapture {
             target,
             expected: geometry,
             indicator: indicator as usize,
+            click_marker: click_marker(geometry, action),
         }))
     }
 
@@ -120,6 +125,26 @@ impl WindowCapture {
         verify_geometry(self.expected, geometry(self.target)?)?;
         verify_indicator(self.target, self.indicator as HWND)
     }
+}
+
+fn click_marker(geometry: Geometry, action: Action) -> Option<[u32; 2]> {
+    let Action::Click { point, .. } = action else {
+        return None;
+    };
+    if !(0..point.width).contains(&point.x) || !(0..point.height).contains(&point.y) {
+        return None;
+    }
+    let x = geometry.client_origin.0.checked_add(point.x)?;
+    let y = geometry.client_origin.1.checked_add(point.y)?;
+    let visible = geometry.frame.intersection(geometry.monitor);
+    ((visible.left..visible.right).contains(&x) && (visible.top..visible.bottom).contains(&y)).then(
+        || {
+            [
+                (x - geometry.frame.left) as u32,
+                (y - geometry.frame.top) as u32,
+            ]
+        },
+    )
 }
 
 fn verify_geometry(expected: Geometry, actual: Geometry) -> Result<(), CaptureFailure> {
@@ -298,6 +323,7 @@ impl ScreenshotCapture for WindowCapture {
         let mut rgba = image.into_raw();
         mask_outside_monitor(&mut rgba, self.expected.frame, self.expected.monitor, width);
         Ok(ScreenshotFrame {
+            click_marker: self.click_marker,
             width,
             height,
             rgba,
@@ -338,6 +364,7 @@ fn geometry(target: Identity) -> Result<Geometry, CaptureFailure> {
         ..Default::default()
     };
     // All window queries are read-only and receive valid local buffers.
+    let mut origin = POINT::default();
     let dpi = unsafe {
         if !target_in_foreground(GetForegroundWindow(), hwnd, IsIconic(hwnd) != 0) {
             return Err(CaptureFailure::TargetForeground);
@@ -348,7 +375,7 @@ fn geometry(target: Identity) -> Result<Geometry, CaptureFailure> {
         if GetWindowRect(hwnd, &mut window) == 0 {
             return Err(CaptureFailure::TargetWindowBounds);
         }
-        if GetClientRect(hwnd, &mut client) == 0 {
+        if GetClientRect(hwnd, &mut client) == 0 || ClientToScreen(hwnd, &mut origin) == 0 {
             return Err(CaptureFailure::TargetClientBounds);
         }
         if DwmGetWindowAttribute(
@@ -369,6 +396,7 @@ fn geometry(target: Identity) -> Result<Geometry, CaptureFailure> {
         window: window.into(),
         frame: frame.into(),
         client: client.into(),
+        client_origin: (origin.x, origin.y),
         monitor: monitor.rcMonitor.into(),
         dpi,
     };
@@ -415,6 +443,7 @@ mod tests {
             window: rect(-3848, -8, 8, 2168),
             frame: rect(-3840, 0, 0, 2160),
             client: rect(0, 0, 3840, 2160),
+            client_origin: (-3840, 0),
             monitor: rect(-3840, 0, 0, 2160),
             dpi: 144,
         }
@@ -507,6 +536,34 @@ mod tests {
             rect(i32::MIN, 0, 0, 2160).dimensions(),
             Err(CaptureFailure::Limit)
         );
+    }
+
+    #[test]
+    fn click_marker_uses_client_offset_inside_the_decorated_frame() {
+        use showhow_core::{CoordinateSpace, MouseButton, TargetPoint};
+        let geometry = Geometry {
+            frame: rect(-1200, 80, -200, 800),
+            client: rect(0, 0, 980, 680),
+            client_origin: (-1190, 110),
+            ..maximized()
+        };
+        let action = Action::Click {
+            button: MouseButton::Left,
+            point: TargetPoint {
+                space: CoordinateSpace::TargetClientPixels,
+                x: 200,
+                y: 100,
+                width: 980,
+                height: 680,
+                qualification: None,
+            },
+        };
+        assert_eq!(click_marker(geometry, action), Some([210, 130]));
+        let clipped = Geometry {
+            monitor: rect(-900, 0, 0, 2160),
+            ..geometry
+        };
+        assert_eq!(click_marker(clipped, action), None);
     }
 
     #[test]

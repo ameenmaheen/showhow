@@ -12,6 +12,10 @@ export interface PendingText {
   fields: ReadonlyMap<TextField, TextChange>;
 }
 
+class PendingTextConflict extends Error {
+  readonly code = 'pending_edit_conflict';
+}
+
 export function changeText(
   pending: PendingText | undefined,
   sessionId: number,
@@ -33,7 +37,7 @@ export function prepareTextSave(
   workflow: WorkflowDraft,
 ): SaveWorkflowText | undefined {
   if (pending.sessionId !== sessionId) {
-    throw new Error('The workflow was replaced. Copy or discard the pending edits before continuing.');
+    throw new PendingTextConflict('The workflow was replaced. Copy or discard the pending edits before continuing.');
   }
   const edit: SaveWorkflowText = { type: 'saveText', instructions: [] };
   const steps = new Map(workflow.steps.map((step) => [step.id, step.instruction]));
@@ -41,7 +45,7 @@ export function prepareTextSave(
     const current = typeof field === 'number' ? steps.get(field) : workflow[field];
     if (current === value) continue;
     if (current !== original) {
-      throw new Error('An edited field changed in the workflow. Copy or discard the pending edits before continuing.');
+      throw new PendingTextConflict('An edited field changed in the workflow. Copy or discard the pending edits before continuing.');
     }
     if (typeof field === 'number') edit.instructions.push({ stepId: field, instruction: value });
     else edit[field] = value;

@@ -14,6 +14,7 @@ fn sample() -> ExportSnapshot {
                         0, 0, 0, 255, 20, 40, 60, 255, 255, 0, 137, 0, 60, 70, 80, 255,
                     ],
                     metadata: AssetMetadata {
+                        click_marker: None,
                         width: 2,
                         height: 2,
                         source_width: 2,
@@ -256,4 +257,28 @@ fn carried_word_is_rechecked_before_appending_the_overflowing_glyph() {
             "line width {width} exceeds {BODY_WIDTH}"
         );
     }
+}
+
+#[test]
+fn marker_is_drawn_as_pdf_strokes_without_altering_image_pixels() {
+    let mut snapshot = sample();
+    let asset = snapshot.steps[0].image.as_mut().unwrap();
+    asset.metadata.width = 100;
+    asset.metadata.height = 100;
+    asset.metadata.source_width = 200;
+    asset.metadata.source_height = 200;
+    asset.metadata.click_marker = Some([139, 61]);
+    asset.rgba = [0, 0, 0, 255].repeat(10_000);
+    let pdf = render_pdf(&snapshot, &ExportControl::default(), |_, _| {}).unwrap();
+    let doc = Document::load_mem(&pdf).unwrap();
+    let page = doc.get_pages()[&1];
+    let content = doc.get_and_decode_page_content(page).unwrap();
+    assert!(content.operations.iter().any(|op| op.operator == "S"));
+    let image = doc
+        .objects
+        .values()
+        .filter_map(|object| object.as_stream().ok())
+        .find(|stream| stream.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Image"))
+        .unwrap();
+    assert_eq!(image.decompressed_content().unwrap(), vec![0; 30_000]);
 }

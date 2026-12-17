@@ -1,5 +1,7 @@
 # Production progress
 
+[ShowHow documentation home](../README.md)
+
 ## Milestone Definition of Done
 
 - Record independent source review and desktop results separately from automation. After closure, verify that accepted main and annotated milestone tags match origin GitHub refs. Record the synchronization result.
@@ -161,3 +163,57 @@ Implemented on feature/external-application-replay. The external profile is limi
 ### RPL-002A corrected-build acceptance
 
 Independent source review passed. The user confirmed Windows 11 TC01?TC08 passed, including normal controlled-receiver replay and physical F10 exact counts. The original TC07C run submitted F8 while the Find dialog was visible. Actual worksheet focus was unconfirmed. The Format Cells dialog retest passed with cancellation reason `geometry_change`. This evidence leaves Find-dialog behavior unqualified. External replay remains restricted to individually approved F8 in the qualified single-workbook Excel profile. The user confirms each effect. Hook observation cannot establish app receipt or the intended effect. Foreground verification and dispatch can race, and accepted Windows input cannot be recalled. External click injection remains deferred. [Implementation report](review-artifacts/2026-12-12/RPL-002A_IMPLEMENTATION_REPORT.md)
+
+## RPL-002B qualified external left-click
+
+Implemented on `feature/external-click-replay` from `05c7543`. External click approval is restricted to the existing Excel worksheet profile and compatible per-action metadata. Legacy and incompatible clicks remain manual. Source review and blank Excel desktop acceptance are pending. [Implementation report](review-artifacts/2026-12-12/RPL-002B_IMPLEMENTATION_REPORT.md)
+
+### RPL-002B-FIX TC01
+
+User reproduced two Excel Alt+Tab handoff stops with the original generic `unexpected_input` reason. The correction drains handoff input before dispatch, requires a quiet foreground interval and exposes the first bounded intervention category. Corrected Excel desktop acceptance remains pending. [FIX report](review-artifacts/2026-12-12/RPL-002B-FIX_IMPLEMENTATION_REPORT.md)
+
+### RPL-002B-FIX2 synthetic input diagnostics
+
+TC01 still failed in Excel on the prior corrected build with `unexpected_synthetic_input`. The native fixture exercised nine off-center clicks at 1920?1080 with 96 DPI and did not reproduce rounding. Preserve exact cursor and worksheet-hit checks. The next Excel retest uses separate tag, pointer and edge diagnostics. [FIX2 report](review-artifacts/2026-12-12/RPL-002B-FIX2_IMPLEMENTATION_REPORT.md)
+
+### RPL-002B-FIX3 transport correction
+
+The user reported `synthetic_tag_mismatch` in FIX2 Excel TC01. A production-shaped wide seed reproduced the mismatch at the exact pointer pixel in the native fixture. FIX3 constrains outgoing tags to the positive Windows transport range and retains exact comparison. Integrated desktop acceptance remains pending. [FIX3 report](review-artifacts/2026-12-12/RPL-002B-FIX3_IMPLEMENTATION_REPORT.md)
+
+### RPL-002B-FIX4 approval-path investigation
+
+The user reported three FIX3 keyboard approvals passed, mouse approval still failed, and F10 passed. Integrated probes reproduced an intermittent missing tagged press after Alt+Tab with both activation methods. The approval events were observed before submission. FIX4 identifies the unobserved press and reports that Excel may already have received the click. The source of the missing hook callback is still undetermined, and dispatch remains fail-closed. [FIX4 report](review-artifacts/2026-12-12/RPL-002B-FIX4_IMPLEMENTATION_REPORT.md)
+
+### FIX5 geometry and DPI diagnostics
+
+Show exact recorded and current client dimensions, window DPI and system DPI when replay has verified measurements. Explain why incompatible automatic clicks become manual or stop during live replay. FUT-001 tracks explicit resize consent, validated saved/imported dimensions and post-resize geometry and DPI revalidation. FIX5 leaves target window sizes unchanged.
+
+### UX-002 actionable feedback
+
+Added shared severity, diagnostic codes and recovery guidance across Home, Recording, Editor, Library, Redaction, PDF export, Replay and Settings. Critical failures use a single-OK notice. Recoverable conditions remain inline. Desktop verification remains pending. [UI and UX specification](09_UI_UX_SPECIFICATION.md)
+
+## 2026-12-17 release preparation
+
+VIS-001 adds presentation-only click markers to the Editor and PDF with optional asset metadata carried through storage and packages. The release candidate uses per-user NSIS and an offline WebView2 installation mode. See the dated release readiness report for verified results and remaining gates. Prior RPL-002B and UX-002 evidence remains in the dated milestone reports.
+
+The Windows x64 per-user NSIS candidate was produced with the embedded offline WebView2 installer. Automated verification passed 124 workspace tests and 65 isolated core tests. Clean offline install, launch and uninstall, integrated desktop acceptance and release approval remain pending.
+
+## Competition submission preparation
+
+Feature development is frozen. Documentation and the local submission packet were prepared from the existing 0.1.0 installer and frozen source snapshot. A follow-up registry audit reports three RustSec findings in locked serde_json 1.0.154. See the [submission report](review-artifacts/2026-12-17/COMPETITION_SUBMISSION_REPORT.md). Candidate desktop acceptance and clean-machine offline install remain **NOT TESTED**.
+
+## Calculator replay and workflow sharing candidate
+
+RPL-003 adds a narrowly qualified Windows Calculator profile and manual review for unqualified applications. UX-003 adds dedicated sharing navigation and saved-revision exports. See the [combined review and acceptance report](review-artifacts/2026-12-17/RPL-003_UX-003_IMPLEMENTATION_REPORT.md). The earlier competition candidate and security findings remain recorded separately.
+
+## serde_json security update
+
+The 0.1.0 Calculator replay and workflow sharing candidate now pins serde_json 1.0.157. See the [security report, dependency re-audit and rebuilt artifacts](review-artifacts/2026-12-17/SERDE_JSON_SECURITY_UPDATE.md). Earlier candidate scans and checksums remain historical.
+
+## RPL-004 and UX-004 debug verification
+
+The [debug review report](review-artifacts/2026-12-17/RPL-004_UX-004_IMPLEMENTATION_REPORT.md) tracks focus handoff and desktop checks. The security-patched release installer remains historical.
+
+## ShowHow 0.1.0 final handoff
+
+The user confirmed desktop acceptance of the RPL-004 and UX-004 source. The final Windows installer and local competition packet are tracked in the [distribution report](review-artifacts/2026-12-17/FINAL_DISTRIBUTION_REPORT.md). Clean-machine install, launch and uninstall are **NOT TESTED**. No feature changes or publication were made in this handoff.

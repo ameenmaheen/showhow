@@ -1,4 +1,4 @@
-use showhow_core::{AppError, RecordingTarget, TargetId, WindowCatalog};
+use showhow_core::{AppError, ClickProfile, RecordingTarget, TargetId, WindowCatalog};
 use std::{path::Path, sync::Mutex};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM, RECT, WAIT_TIMEOUT},
@@ -232,12 +232,19 @@ fn process_info(pid: u32) -> Option<(u64, String)> {
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct ExternalReplayTarget {
     identity: Identity,
+    calculator_child: Option<Identity>,
     #[cfg(test)]
     fixture: bool,
 }
 
 #[derive(Default)]
-pub struct ReplayCatalog(Mutex<Catalog>);
+struct ReplaySelections {
+    generation: u64,
+    targets: Vec<ExternalReplayTarget>,
+}
+
+#[derive(Default)]
+pub struct ReplayCatalog(Mutex<ReplaySelections>);
 
 impl ReplayCatalog {
     pub fn discover(&self) -> Result<Vec<RecordingTarget>, AppError> {
@@ -246,43 +253,70 @@ impl ReplayCatalog {
             .generation
             .checked_add(1)
             .ok_or(AppError::INTERNAL)?;
-        catalog.identities.clear();
-        if let Some(target) = qualified_window()? {
-            catalog.identities.push(target.identity);
-            return Ok(vec![RecordingTarget {
-                id: TargetId(format!("external-excel-{}", catalog.generation)),
-                display_name: "Microsoft Excel (single workbook window)".into(),
-            }]);
+        catalog.targets.clear();
+        for profile in [
+            ClickProfile::ExcelWorksheet,
+            ClickProfile::WindowsCalculator,
+        ] {
+            catalog.targets.extend(qualified_window(profile)?);
         }
-        Ok(Vec::new())
+        Ok(catalog
+            .targets
+            .iter()
+            .map(|target| RecordingTarget {
+                id: target.selection_id(catalog.generation),
+                display_name: target.display_name().into(),
+            })
+            .collect())
     }
 
     pub fn resolve(&self, id: &TargetId) -> Result<ExternalReplayTarget, AppError> {
         let catalog = self.0.lock().map_err(|_| AppError::INTERNAL)?;
-        if id.0 != format!("external-excel-{}", catalog.generation) {
-            return Err(AppError::STALE);
-        }
-        let target = ExternalReplayTarget::excel(
-            *catalog.identities.first().ok_or(AppError::INVALID_TARGET)?,
-        );
+        let target = catalog
+            .targets
+            .iter()
+            .copied()
+            .find(|target| target.selection_id(catalog.generation) == *id)
+            .ok_or(AppError::STALE)?;
         target.validate_selection()?;
         Ok(target)
     }
 }
 
 impl ExternalReplayTarget {
-    fn excel(identity: Identity) -> Self {
-        Self {
-            identity,
-            #[cfg(test)]
-            fixture: false,
+    pub fn profile(self) -> ClickProfile {
+        if self.calculator_child.is_some() {
+            ClickProfile::WindowsCalculator
+        } else {
+            ClickProfile::ExcelWorksheet
         }
+    }
+
+    pub fn display_name(self) -> &'static str {
+        match self.profile() {
+            ClickProfile::WindowsCalculator => "Windows Calculator",
+            _ => "Microsoft Excel (single workbook window)",
+        }
+    }
+
+    fn selection_id(self, generation: u64) -> TargetId {
+        let kind = if self.calculator_child.is_some() {
+            "calculator"
+        } else {
+            "excel"
+        };
+        TargetId(format!("external-{kind}-{generation}"))
+    }
+
+    pub(super) fn calculator_content(self) -> Option<HWND> {
+        self.calculator_child.map(Identity::hwnd)
     }
 
     #[cfg(test)]
     pub(super) fn fixture(hwnd: HWND) -> Option<Self> {
         Some(Self {
             identity: inspect(hwnd)?.0,
+            calculator_child: None,
             fixture: true,
         })
     }
@@ -298,6 +332,10 @@ impl ExternalReplayTarget {
 
     pub(super) fn thread_identity(self) -> (u32, u32) {
         (self.identity.pid, self.identity.thread)
+    }
+
+    pub(super) fn matches_content(self) -> bool {
+        self.identity.matches() && self.calculator_child.is_none_or(Identity::matches)
     }
 
     pub(super) fn open(self) -> Result<TargetProcess, AppError> {
@@ -317,7 +355,10 @@ impl ExternalReplayTarget {
             return self.identity.validate().is_ok();
         }
         self.identity.validate().is_ok()
-            && excel_class(hwnd)
+            && self.calculator_child.map_or_else(
+                || excel_class(hwnd),
+                |child| calculator_child(hwnd) == Some(child),
+            )
             && unsafe {
                 GetAncestor(hwnd, GA_ROOT) == hwnd
                     && GetWindow(hwnd, GW_OWNER).is_null()
@@ -327,9 +368,7 @@ impl ExternalReplayTarget {
     }
 
     fn validate_selection(self) -> Result<(), AppError> {
-        if qualified_window()?.is_some_and(|target| target.identity == self.identity)
-            && self.validate()
-        {
+        if qualified_window(self.profile())? == Some(self) && self.validate() {
             Ok(())
         } else {
             Err(AppError::INVALID_TARGET)
@@ -337,32 +376,130 @@ impl ExternalReplayTarget {
     }
 }
 
-fn qualified_window() -> Result<Option<ExternalReplayTarget>, AppError> {
+fn qualified_window(profile: ClickProfile) -> Result<Option<ExternalReplayTarget>, AppError> {
     let mut found = Discovery::default();
     // EnumWindows calls the callback synchronously with the live stack pointer.
     let ok = unsafe { EnumWindows(Some(visit), (&mut found as *mut Discovery) as LPARAM) };
     if ok == 0 || found.capped {
         return Err(AppError::DISCOVERY);
     }
-    let mut candidates = found
-        .items
-        .into_iter()
-        .filter(|(id, label)| label.eq_ignore_ascii_case("EXCEL.EXE") && excel_class(id.hwnd()));
-    let Some((identity, _)) = candidates.next() else {
+    let mut candidates = found.items.into_iter().filter_map(|(identity, label)| {
+        let calculator_child = match profile {
+            ClickProfile::ExcelWorksheet
+                if label.eq_ignore_ascii_case("EXCEL.EXE") && excel_class(identity.hwnd()) =>
+            {
+                None
+            }
+            ClickProfile::WindowsCalculator
+                if label.eq_ignore_ascii_case("ApplicationFrameHost.exe") =>
+            {
+                Some(calculator_child(identity.hwnd())?)
+            }
+            _ => return None,
+        };
+        Some(ExternalReplayTarget {
+            identity,
+            calculator_child,
+            #[cfg(test)]
+            fixture: false,
+        })
+    });
+    let Some(target) = candidates.next() else {
         return Ok(None);
     };
     if candidates.next().is_some() {
         return Ok(None);
     }
-    let target = ExternalReplayTarget::excel(identity);
-    let process = match identity.open_process() {
-        Ok(process) => process,
-        Err(_) => return Ok(None),
+    let Ok(process) = target.identity.open_process() else {
+        return Ok(None);
     };
-    Ok(
-        (target.validate() && excel_profile(&process) && standard_integrity(&process))
-            .then_some(target),
-    )
+    let profile_matches = match profile {
+        ClickProfile::ExcelWorksheet => excel_profile(&process),
+        ClickProfile::WindowsCalculator => calculator_frame_host(&process),
+        ClickProfile::Unknown => false,
+    };
+    Ok((target.validate() && profile_matches && standard_integrity(&process)).then_some(target))
+}
+
+pub(super) fn recording_profile(identity: Identity) -> Option<ExternalReplayTarget> {
+    [
+        ClickProfile::ExcelWorksheet,
+        ClickProfile::WindowsCalculator,
+    ]
+    .into_iter()
+    .filter_map(|profile| qualified_window(profile).ok().flatten())
+    .find(|target| target.identity == identity)
+}
+
+fn calculator_child(root: HWND) -> Option<Identity> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowExW, GA_ROOT, GetAncestor};
+    let class: Vec<u16> = "Windows.UI.Core.CoreWindow"
+        .encode_utf16()
+        .chain([0])
+        .collect();
+    let child =
+        unsafe { FindWindowExW(root, std::ptr::null_mut(), class.as_ptr(), std::ptr::null()) };
+    if child.is_null()
+        || unsafe {
+            !FindWindowExW(root, child, class.as_ptr(), std::ptr::null()).is_null()
+                || GetAncestor(child, GA_ROOT) != root
+                || IsWindowVisible(child) == 0
+        }
+    {
+        return None;
+    }
+    let mut pid = 0;
+    let thread = unsafe { GetWindowThreadProcessId(child, &mut pid) };
+    if thread == 0 {
+        return None;
+    }
+    let (created, _) = process_info(pid)?;
+    let identity = Identity {
+        handle: child as usize,
+        pid,
+        thread,
+        created,
+    };
+    let process = identity.open_process().ok()?;
+    let mut name = [0u16; 128];
+    let mut len = name.len() as u32;
+    let result = unsafe {
+        windows_sys::Win32::Storage::Packaging::Appx::GetApplicationUserModelId(
+            process.0,
+            &mut len,
+            name.as_mut_ptr(),
+        )
+    };
+    if result != 0
+        || !name.get(..len as usize)?.iter().copied().eq(
+            "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
+                .encode_utf16()
+                .chain([0]),
+        )
+        || !integrity_allowed(&process, true)
+    {
+        return None;
+    }
+    Some(identity)
+}
+
+fn calculator_frame_host(process: &TargetProcess) -> bool {
+    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+    let mut system = [0u16; 260];
+    let len = unsafe { GetSystemDirectoryW(system.as_mut_ptr(), system.len() as u32) };
+    if len == 0 || len as usize >= system.len() {
+        return false;
+    }
+    let mut image = [0u16; 1024];
+    let mut image_len = image.len() as u32;
+    if unsafe { QueryFullProcessImageNameW(process.0, 0, image.as_mut_ptr(), &mut image_len) } == 0
+    {
+        return false;
+    }
+    String::from_utf16_lossy(&image[..image_len as usize]).eq_ignore_ascii_case(&format!(
+        "{}\\ApplicationFrameHost.exe",
+        String::from_utf16_lossy(&system[..len as usize])
+    ))
 }
 
 fn excel_class(hwnd: HWND) -> bool {
@@ -407,6 +544,10 @@ fn excel_profile(process: &TargetProcess) -> bool {
 }
 
 fn standard_integrity(process: &TargetProcess) -> bool {
+    integrity_allowed(process, false)
+}
+
+fn integrity_allowed(process: &TargetProcess, allow_low: bool) -> bool {
     use std::ptr::null_mut;
     use windows_sys::Win32::{Security::*, System::Threading::OpenProcessToken};
     let mut token = null_mut();
@@ -434,6 +575,32 @@ fn standard_integrity(process: &TargetProcess) -> bool {
             return false;
         }
         let count = *GetSidSubAuthorityCount(label.Label.Sid);
-        count > 0 && *GetSidSubAuthority(label.Label.Sid, u32::from(count - 1)) == 0x2000
+        if count == 0 {
+            return false;
+        }
+        let level = *GetSidSubAuthority(label.Label.Sid, u32::from(count - 1));
+        level == 0x2000 || (allow_low && level == 0x1000)
+    }
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires a single Windows Calculator window on the interactive desktop"]
+    fn live_calculator_discovery_resolves_packaged_content() {
+        let catalog = ReplayCatalog::default();
+        let targets = catalog.discover().unwrap();
+        let calculator = targets
+            .iter()
+            .find(|target| target.display_name == "Windows Calculator")
+            .expect("open one standard Calculator window");
+        let target = catalog.resolve(&calculator.id).unwrap();
+        assert_eq!(target.profile(), ClickProfile::WindowsCalculator);
+        assert!(target.calculator_content().is_some());
+        assert!(target.validate());
+        let _ = catalog.discover().unwrap();
+        assert!(catalog.resolve(&calculator.id).is_err());
     }
 }

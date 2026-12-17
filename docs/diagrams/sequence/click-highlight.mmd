@@ -1,0 +1,10 @@
+﻿sequenceDiagram
+    participant P as Windows capture adapter
+    participant C as Screenshot asset and metadata
+    participant E as Editor preview
+    participant F as PDF renderer
+    P->>C: Sanitizable frame and optional verified click pixel
+    C->>E: Thumbnail and source-frame metadata
+    E->>E: Draw toggleable marker at image fraction
+    C->>F: Current sanitized retained pixels and metadata
+    F->>F: Embed image and draw vector marker

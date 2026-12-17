@@ -21,8 +21,10 @@ export type PdfProgress =
   | { stage: 'render'; completed: number; total: number }
   | { stage: 'save' };
 
+export interface SavedExport { id: string; storedRevision: number; revision: number }
+
 export function exportPdf(
-  request: { sessionId: number; contentRevision: number },
+  request: { sessionId: number; contentRevision: number } | SavedExport,
   jobId: number,
   update: (progress: PdfProgress) => void,
 ) {
@@ -33,13 +35,14 @@ export function exportPdf(
 export interface PackageReview { id: number; title: string; stepCount: number; screenshotCount: number }
 
 export function exportPackage(
-  request: { revision: number; contentRevision: number; includeScreenshots: boolean },
+  request: { revision: number; contentRevision: number; includeScreenshots: boolean; saved?: SavedExport },
   jobId: number,
   update: (progress: PdfProgress) => void,
 ) {
   return invoke<void>('export_workflow', { request, jobId, progress: new Channel(update) });
 }
-export const inspectPackage = () => invoke<PackageReview>('import_workflow');
+export const inspectPackage = (update: (progress: 'validating') => void) =>
+  invoke<PackageReview>('import_workflow', { progress: new Channel(update) });
 export const discardPackage = (id: number) => invoke<void>('discard_package_review', { id });
 export const applyPackage = (id: number, revision: number, discard: boolean) =>
   invoke<PersistenceStatus>('apply_package_review', { id, revision, discard });

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { getAppInfo, getPlatformCapabilities } from '../../lib/ipc';
 import type { AppInfo, PlatformCapabilities } from '../../types/foundation';
+import { failureFeedback, type FeedbackDetails } from '../../lib/feedback';
 
 type FoundationView =
   | { status: 'loading' }
-  | { status: 'error' }
+  | { status: 'error'; feedback: FeedbackDetails }
   | { status: 'ready'; app: AppInfo; capabilities: PlatformCapabilities };
 
 export function useFoundation() {
@@ -18,8 +19,11 @@ export function useFoundation() {
       ([app, capabilities]) => {
         if (active) setView({ status: 'ready', app, capabilities });
       },
-      () => {
-        if (active) setView({ status: 'error' });
+      (failure) => {
+        if (active) setView({ status: 'error', feedback: failureFeedback(failure, {
+          title: 'Application information unavailable', fallback: 'ShowHow could not load its version or capabilities.',
+          resolution: 'Choose Retry to check again.',
+        }) });
       },
     );
 

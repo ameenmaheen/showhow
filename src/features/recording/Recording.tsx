@@ -1,16 +1,24 @@
 import { useState } from 'react';
-import { CapturePreview, captureLabel } from './CapturePreview';
+import { CapturePreview, CaptureFeedback } from './CapturePreview';
+import { Feedback } from '../../components/Feedback';
+import { failureFeedback } from '../../lib/feedback';
 import { WorkflowEditor } from './WorkflowEditor';
 import type { useRecording } from './useRecording';
 
 export function Recording({ workspace, editor = false }: { workspace: ReturnType<typeof useRecording>; editor?: boolean }) {
-  const { session, draft, targets, selected, select, busy, error, connectionError,
+  const { session, draft, targets, selected, select, busy, connectionError,
     refresh, start, control, draftReady, confirmation,
     screenshots, changeScreenshots, edit, redact,
     exportWorkflowPdf, exportWorkflowPackage, importFromPackage, cancelExport, pdfRunning, pdfProgress, pdfCancellable, textEditor } = workspace;
   const [openImage, setOpenImage] = useState<{ session: number; id: string }>();
   const [includeScreenshots, setIncludeScreenshots] = useState(true);
   const phase = connectionError ? undefined : session?.state;
+  const startBlocked = connectionError ? 'Wait for the recording status to reconnect before starting.'
+    : busy || confirmation ? 'Finish the current request before starting a recording.'
+    : phase && phase !== 'idle' ? 'Stop the current recording before starting another.'
+    : !draftReady ? 'Wait for ShowHow to verify the current draft.'
+    : !selected ? targets.length ? 'Choose a window from the list.' : 'Open the target window, then choose Refresh windows.'
+    : undefined;
   return (
     <main id="recording">
       {!editor && <><header>
@@ -28,15 +36,20 @@ export function Recording({ workspace, editor = false }: { workspace: ReturnType
               {targets.map((target) => <option key={target.id} value={target.id}>{target.displayName}</option>)}
             </select>
           </label>
-          <button type="button" disabled={busy || !selected || phase !== 'idle' || !draftReady || confirmation} onClick={start}>Start recording</button>
+          <button type="button" disabled={busy || !selected || phase !== 'idle' || !draftReady || confirmation}
+            aria-describedby={startBlocked ? 'record-start-feedback' : undefined} onClick={start}>Start recording</button>
         </div>
+        {startBlocked && <Feedback id="record-start-feedback" details={{ severity: 'info',
+          title: 'Start recording is unavailable', message: startBlocked }} />}
         <p>
           <label><input type="checkbox" checked={screenshots} disabled={busy || phase !== 'idle'}
             aria-describedby="capture-privacy" onChange={(event) => changeScreenshots(event.target.checked)} />
             Capture screenshots after recorded actions
           </label>
         </p>
-        <p id="capture-privacy">Screenshots may contain sensitive information. Review them before sharing. Screenshots stay in memory until you save the workflow to the local library.</p>
+        <Feedback id="capture-privacy" details={{ severity: 'warning', title: 'Screenshots may contain sensitive information',
+          message: 'Screenshots remain in memory until you save the workflow to the local library.',
+          resolution: 'Review screenshots before sharing.' }} announce={false} />
 
       </section>
       <section className="panel" aria-labelledby="recording-session-heading">
@@ -45,7 +58,9 @@ export function Recording({ workspace, editor = false }: { workspace: ReturnType
         {phase === 'starting' && <p>Preparing the selected window. Wait for Recording before sending input.</p>}
         {phase === 'recording' && <p>Switch to the selected external window. Input is accepted only while that window is in front.</p>}
         {phase === 'idle' && !session?.startupFailed && draft?.outcome?.status === 'complete' &&
-          !workspace.persistence?.stored && <p>{draft.actions.length ? `Last recording accepted ${draft.actions.length} actions.` : 'No actions were captured. Start again, wait for Recording, then focus the selected window and press F8.'}</p>}
+          !workspace.persistence?.stored && (draft.actions.length ? <p>Last recording accepted {draft.actions.length} actions.</p>
+          : <Feedback details={{ severity: 'warning', title: 'No actions captured', message: 'The last recording completed without accepting any actions.',
+            resolution: 'Start again, wait for Recording, then focus the selected window before using a supported input.' }} />)}
         <p>F6 pauses, F7 resumes, F9 stops. F8 is the only recorded key. Use these shortcuts without modifiers.</p>
         <div className="recording-controls">
           {phase === 'paused'
@@ -53,11 +68,12 @@ export function Recording({ workspace, editor = false }: { workspace: ReturnType
             : <button type="button" disabled={busy || phase !== 'recording'} onClick={() => control('pause')}>Pause</button>}
           <button type="button" disabled={busy || !phase || phase === 'idle' || phase === 'stopping'} onClick={() => control('stop')}>Stop</button>
         </div>
-        {error && <p role="alert">{error}</p>}
-        {session?.error && <p role="alert">{session.startupFailed
-          ? `Recording could not start. ${session.error.message} Your previous work is still available.`
-          : session.error.message}</p>}
-        {connectionError && <p role="alert">Connection interrupted. Retrying. Use F9 to stop an active session.</p>}
+        {session?.error && <Feedback details={failureFeedback(session.error, {
+          title: session.startupFailed ? 'Could not start recording' : 'Recording interrupted',
+          impact: session.startupFailed && draft ? 'The previous draft is still available.' : undefined,
+        })} announce={false} />}
+        {connectionError && <Feedback details={{ severity: 'warning', title: 'Recording connection interrupted',
+          message: 'ShowHow is retrying the status connection.', resolution: 'Use F9 if you need to stop an active session.' }} />}
       </section>
       </>}
       {editor && <><h1>Editor</h1>
@@ -65,13 +81,17 @@ export function Recording({ workspace, editor = false }: { workspace: ReturnType
         <WorkflowEditor key={draft.sessionId} sessionId={draft.sessionId} workflow={draft.workflow}
           disabled={busy || phase !== 'idle' || !draftReady || confirmation} previewReady={draftReady} edit={edit} redact={redact}
           exportPdf={exportWorkflowPdf} cancelExport={cancelExport} pdfRunning={pdfRunning}
-          pdfProgress={pdfProgress} pdfCancellable={pdfCancellable} textEditor={textEditor}
+          pdfProgress={pdfProgress} pdfCancellable={pdfCancellable} persistenceBusy={workspace.persistence?.busy} textEditor={textEditor}
           textDisabled={busy || phase !== 'idle' || confirmation} />
       ) : <section className="panel" aria-labelledby="recording-draft-heading">
         <h2 id="recording-draft-heading">Action review</h2>
         {draft?.outcome?.status === 'complete' && <p>Complete draft · {draft.actions.length} actions</p>}
-        {draft?.outcome?.status === 'incomplete' && <p role="alert">Incomplete draft. {draft.outcome.error.message}</p>}
-        {!draft?.actions.length && <p>No actions to review.</p>}
+        {draft?.outcome?.status === 'incomplete' && <Feedback details={failureFeedback(draft.outcome.error, {
+          title: 'Incomplete recording',
+          impact: 'Accepted actions are available for review. This draft cannot be used as a completed workflow.',
+        })} />}
+        {!draft?.actions.length && <Feedback details={{ severity: 'info', title: 'No actions to review',
+          message: 'Complete a recording, open a saved workflow, or import a .showhow package to use Editor.' }} />}
         {!!draft?.actions.length && (
           <ol className="action-list">
             {draft.actions.map(({ sequence, action, instruction, elapsedMs, capture }) => (
@@ -79,7 +99,7 @@ export function Recording({ workspace, editor = false }: { workspace: ReturnType
                 {instruction} <small>{elapsedMs} ms</small>
                 {'point' in action && <small> · ({action.point.x}, {action.point.y}) in {action.point.width} × {action.point.height}</small>}
                 {action.type === 'scroll' && <small> · {action.delta} wheel units</small>}
-                {capture && <div><small>{captureLabel(capture)}</small></div>}
+                {capture && <CaptureFeedback capture={capture} />}
                 {capture?.status === 'captured' && (
                   openImage?.session === draft.sessionId && openImage.id === capture.imageId
                     ? <CapturePreview sessionId={draft.sessionId} imageId={capture.imageId} close={() => setOpenImage(undefined)} />
@@ -92,7 +112,11 @@ export function Recording({ workspace, editor = false }: { workspace: ReturnType
       </section>}
       <details className="panel">
         <summary>Portable workflow packages</summary>
-        <p>Packages contain workflow actions and instructions. Review screenshots before sharing.</p>
+        <Feedback details={{ severity: 'warning', title: 'Review before sharing',
+          message: 'Packages contain workflow actions and instructions. Included screenshots may contain sensitive information.' }} announce={false} />
+        {(busy || confirmation || phase !== 'idle' || !draftReady || !draft?.workflow || textEditor.hasPendingEdits) &&
+          <Feedback details={{ severity: 'info', title: 'Package export is unavailable', message: textEditor.hasPendingEdits
+            ? 'Apply or discard pending edits before exporting.' : 'Finish the current operation and complete or open a workflow.' }} />}
         <label><input type="checkbox" checked={includeScreenshots} disabled={busy || confirmation}
           onChange={(event) => setIncludeScreenshots(event.target.checked)} /> Include screenshots</label>
         <div className="recording-controls">

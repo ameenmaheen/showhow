@@ -1,25 +1,46 @@
 # ShowHow
 
-ShowHow is a free, offline-first Windows desktop application in development. It will turn recorded desktop tasks into screenshot guides and share approval-controlled workflows in the `.showhow` format.
+**Turn a Windows task into a guide you can edit, redact, and share.**
 
-## Current status
+ShowHow records supported actions in a selected window and can capture screenshots alongside them. Edit the steps, remove or redact sensitive images, then export a PDF or share a portable `.showhow` workflow. Recording, editing, the library, and export run locally without an account or an application cloud service.
 
-ShowHow includes a Windows recording workspace with native input filtering, an in-memory action draft and a Rust-owned session shared by Home and Recording. REC-001 is accepted. CAP-001 is accepted for opt-in window capture. The indicator capture correction passed independent review and all six FIX3 Windows 11 desktop scenarios. A frame crossing the associated monitor uses opaque black outside that monitor. Broader multi-monitor and DPI validation remains open. EDT-001 adds in-memory workflow editing and separate higher-quality screenshot assets. EDT-001 is accepted. RED-001 adds permanent black redaction in the workflow editor and passed independent review and Windows 11 acceptance. Review screenshots for sensitive information before sharing. PDF-001 adds offline A4 export from the completed workflow editor. Use **Save All Changes** to commit workflow text in memory before choosing Export PDF and a new filename. Review or redact screenshots before exporting. PDF-001 and PDF-001-FIX are accepted. Independent source review passed, and the user confirmed all six original and four corrected-build Windows 11 desktop checks passed. PST-001 adds a local workflow library. Use **Save Workflow** to apply pending text and write the completed draft to disk, and **Open Workflow** to reopen it. Save All Changes still applies text in memory. PST-001, including FIX and FIX2, is accepted. Independent source review and all eight user-confirmed Windows 11 desktop checks passed. PKG-001 adds portable .showhow import and export with optional screenshots. Import opens an independent unsaved workflow for review. PKG-001 passed independent source review and all 10 Windows 11 desktop acceptance scenarios. Controlled replay and the workspace redesign are accepted on Windows 11. Windows 11 is the required target. Windows 10 testing is excluded and Linux X11 may follow Windows acceptance.
+**Created by Ameen Maheen** ? [MIT License](LICENSE)
 
-Run the built app from the repository root in interactive PowerShell with `Start-Process .\target\debug\showhow-app.exe -Wait`. See the [implementation report](docs/review-artifacts/2026-12-03/FND-001_IMPLEMENTATION_REPORT.md) for offline build commands and acceptance criteria. Day 1's standalone feasibility code is in `spike/`.
+**Windows 11 x64 · Offline-first · 0.1.0**
 
-## Documentation
+## Product and downloads
 
-The ShowHow workspace separates Record, Editor, Library, Replay, and Settings from Home. **Save All Changes** applies editor text to the draft. **Save Workflow** writes a local copy and makes it visible in Library. Library deletion leaves exported PDFs and portable packages in place.
+**Installer:** The Windows 11 x64 offline setup is available in the local submission packet. Public download links will be added after the GitHub Release asset is approved and verified. See the [installer and checksums](docs/review-artifacts/2026-12-17/FINAL_DISTRIBUTION_REPORT.md#artifacts).
 
-Accepted RPL-001 provides attended replay to a controlled ShowHow receiver on Windows 11. Open a completed workflow, choose Replay, approve the plan, and approve each executable step. F10 stops replay independently of the WebView. Right-click and scroll remain blocked. Replay remains restricted to the controlled ShowHow receiver. Foreground verification and native dispatch are separate operations, so focus can change between them. Cancellation cannot recall input already accepted by Windows. General application replay remains future work. UX-001 provides the six-page workspace, persistent navigation and contextual operation controls. [Implementation and Windows verification](docs/review-artifacts/2026-12-08/RPL-001_IMPLEMENTATION_REPORT.md)
+## User guides
 
-- [Product requirements](docs/03_PRODUCT_REQUIREMENTS.md) and [development plan](docs/05_DEVELOPMENT_PLAN.md)
-- [Architecture](docs/04_ARCHITECTURE.md) and [approved decisions](docs/DECISIONS.md)
-- [Software design](docs/06_SOFTWARE_DESIGN.md), [IPC contracts](docs/07_INTERFACE_SPECIFICATION.md), and [test specification](docs/08_TEST_SPECIFICATION.md)
-- [Progress](docs/PROGRESS.md) and [Day 1 feasibility evidence](docs/FEASIBILITY_REPORT.md)
-- [Production foundation learning guide](docs/learning/01_PRODUCTION_FOUNDATION.md)
+| Guide | What it covers |
+| --- | --- |
+| [Install and verify](docs/10_INSTALLATION.md) | Windows requirements, SHA-256 verification, setup, and removal |
+| [Use ShowHow](docs/11_USER_GUIDE.md) | Recording, editing, redaction, saving, sharing, and replay |
 
-## Attended external replay
+Replay is attended and limited to the controlled receiver, qualified Windows Calculator clicks, and qualified Microsoft Excel scenarios. Keep practice workflows harmless and review screenshots before sharing.
 
-RPL-002A passed independent source review and Windows 11 desktop acceptance. External replay remains restricted to individually approved F8 in the qualified single-workbook Excel profile. The user confirms each effect. Hook observation cannot establish app receipt or the intended effect. Foreground verification and dispatch can race, and accepted Windows input cannot be recalled. External click injection remains deferred. [Acceptance evidence](docs/review-artifacts/2026-12-12/RPL-002A_IMPLEMENTATION_REPORT.md)
+## Developer guides and architecture
+
+Start with the [developer setup](BOOTSTRAP.md) or the [production foundation walkthrough](docs/learning/01_PRODUCTION_FOUNDATION.md).
+
+[Architecture and diagrams](docs/04_ARCHITECTURE.md) · [Software design](docs/06_SOFTWARE_DESIGN.md) · [IPC contracts](docs/07_INTERFACE_SPECIFICATION.md) · [Approved decisions](docs/DECISIONS.md)
+
+## Competition entry
+
+[Project description](docs/review-artifacts/2026-12-17/RELEASE_NOTES_AND_COMPETITION.md#competition-description) · [Key benefits](docs/review-artifacts/2026-12-17/RELEASE_NOTES_AND_COMPETITION.md#key-benefits) · [Demo script](docs/review-artifacts/2026-12-17/RELEASE_NOTES_AND_COMPETITION.md#demonstration-script) · [Submission checklist](docs/review-artifacts/2026-12-17/RELEASE_NOTES_AND_COMPETITION.md#submission-checklist)
+
+See the [submission preparation report](docs/review-artifacts/2026-12-17/COMPETITION_SUBMISSION_REPORT.md) for evidence and owner decisions.
+
+## Testing and milestones
+
+[Test specification](docs/08_TEST_SPECIFICATION.md) · [Release verification](docs/review-artifacts/2026-12-17/FINAL_DISTRIBUTION_REPORT.md#verification) · [Milestone history](docs/PROGRESS.md) · [Day 1 feasibility](docs/FEASIBILITY_REPORT.md)
+
+The user completed desktop acceptance for the final source. Clean-machine offline installation, launch and uninstall of the final installer are **NOT TESTED**. Earlier installer acceptance is recorded separately.
+
+## Releases, licenses, and roadmap
+
+[Release notes](docs/review-artifacts/2026-12-17/SHOWHOW_0.1.0_FINAL_RELEASE.md) · [Third-party notices](docs/review-artifacts/2026-12-17/THIRD_PARTY_NOTICES.md) · [Roadmap](docs/05_DEVELOPMENT_PLAN.md#release-roadmap)
+
+Third-party components retain their own licenses.

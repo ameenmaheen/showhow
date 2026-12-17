@@ -42,6 +42,7 @@ impl ScreenshotEncoder for PngPreviewEncoder {
         let asset = ScreenshotAsset {
             rgba: asset.into_raw(),
             metadata: AssetMetadata {
+                click_marker: frame.click_marker,
                 width: asset_width,
                 height: asset_height,
                 source_width,
@@ -118,6 +119,7 @@ mod tests {
         let encoder = PngPreviewEncoder;
         let preview = encoder
             .encode(ScreenshotFrame {
+                click_marker: None,
                 width: 800,
                 height: 400,
                 dpi: 120,
@@ -132,6 +134,7 @@ mod tests {
         assert_eq!(preview.asset.rgba.len(), 800 * 400 * 4);
         assert!(matches!(
             encoder.encode(ScreenshotFrame {
+                click_marker: None,
                 width: 2,
                 height: 2,
                 dpi: 96,
@@ -146,6 +149,7 @@ mod tests {
         let encoder = PngPreviewEncoder;
         let large = encoder
             .encode(ScreenshotFrame {
+                click_marker: None,
                 width: 2048,
                 height: 1152,
                 dpi: 96,
@@ -160,6 +164,7 @@ mod tests {
         assert_eq!(large.asset.metadata.source_height, 1152);
         let small = encoder
             .encode(ScreenshotFrame {
+                click_marker: None,
                 width: 2,
                 height: 1,
                 dpi: 96,
@@ -191,6 +196,7 @@ mod redacted_preview_tests {
         let mut asset = ScreenshotAsset {
             rgba: baseline.clone(),
             metadata: AssetMetadata {
+                click_marker: None,
                 width,
                 height,
                 source_width: width,
@@ -229,6 +235,7 @@ mod redacted_preview_tests {
         let mut asset = ScreenshotAsset {
             rgba: vec![255; (width * height * 4) as usize],
             metadata: AssetMetadata {
+                click_marker: None,
                 width,
                 height,
                 source_width: width,

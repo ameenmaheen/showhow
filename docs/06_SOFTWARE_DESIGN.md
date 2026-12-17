@@ -1,5 +1,7 @@
 # Software design
 
+[ShowHow documentation home](../README.md)
+
 UX-001-FIX renders the library from persisted record metadata and avoids decoding or generating thumbnails during listing. Loading still performs full image validation. The record ID is preserved on updates and freshly allocated on first save of a new recording.
 
 UX-001 keeps workflow and editing state above navigation. SAVE publishes a confirmed record to the Library immediately, then reconciles with the filesystem listing. A clean open workflow whose library record is deleted remains in memory as an unsaved draft. Dirty work, recording, replay, and other persistence reservations block deletion. The editor separates step selection from step editing.
@@ -106,3 +108,25 @@ Export uses a current revision reservation and cancellation checkpoints around P
 A replay catalog refresh retires previous selections. The Excel profile checks the installed Office path, top-level window class, medium process integrity and unique visible workbook. Approval and worker initialization re-resolve the selection. The worker retains the process handle, subscribes to target destruction, and compares the current client origin, dimensions, DPI and display configuration to its initial snapshot. Dispatch requires the selected workbook foreground, worksheet child focus and no held input, mouse capture or menu mode. The user supplies focus.
 
 The native port requires both tagged F8 hook edges after exact submission. External submission moves core to AwaitingOutcome. The distinct versioned token must match the plan and current step. Pause retires the token and resume issues a fresh token for the same observed action. Rejection, expiry, F10 or safety failure stops the run. The controlled mode preserves tagged receiver receipt verification. Focus can still change between the last check and dispatch, and submitted events cannot be recalled. The worksheet-class check cannot establish workbook contents, macro behavior or application effect. Qualification uses a blank workbook and synthetic data.
+
+## RPL-002B external left-click
+
+The optional point qualification contains an Excel worksheet profile and DPI. Width, height and client physical pixel space remain in the existing point. Recording prepares profile eligibility before arming hooks, then marks an unmodified left-click only if the focused worksheet is under its event position. The worker requires one active display and nonzero system and window DPI for qualification. Both values must match their recorded counterparts. Other recording behavior is preserved.
+
+The plan offers a click only when the current target has matching client dimensions and DPI. Runtime checks use a fresh client origin, exact client pixel offset, foreground identity, the focused EXCEL7 worksheet hit, released input and unchanged display state. A check gates both tagged pointer movement and the tagged button pair. The shared external outcome gate requires user confirmation. No scaling or retry is performed. Matching geometry cannot establish that workbook content or cell layout is identical, so the user reviews the result.
+
+### RPL-002B-FIX handoff boundary
+
+The native worker requires 250 ms of continuous selected-target readiness and released input, with no hook-observed activity. A keyboard release, pointer event or foreground change resets the quiet interval. Pre-submission guards drain pending messages while the monitor is interactive. The worker enters Dispatching at the first native submission boundary and stays armed through the click pair and observation, including the gap after pointer movement. If the last preflight invalidates the quiet interval, replay stops before submitting. F10 and terminal lifecycle failures remain active throughout.
+
+### RPL-002B-FIX3 input tag transport
+
+A wide production-shaped tag reproduced a tag mismatch after the pointer reached the exact requested pixel. Use positive 31-bit outgoing tags, starting from a 30-bit randomized seed and increasing once per submission stage. Reject exhaustion instead of wrapping. Compare every hook and receiver observation against the exact full outgoing tag. Never accept a low-bit match.
+
+### UX-002 feedback presentation
+
+React normalizes user-safe backend errors into shared feedback details and adds operation context where known. The shared inline feedback and single-OK notice use the same visual and accessible semantics. Existing backend rules remain authoritative. [UI and UX specification](09_UI_UX_SPECIFICATION.md)
+
+## VIS-001 screenshot annotations
+
+Optional `clickMarker: [x, y]` in asset metadata denotes a pixel in the verified WGC source frame. The Windows adapter translates the accepted client point using the physical client origin, and omits the marker when it falls outside the visible frame on the verified monitor. Existing pre/post capture validation includes client origin. Core converts the validated source pixel center into image fractions. The editor positions a presentation-only marker over the thumbnail and hides it in the redaction surface. PDF draws a separate vector outline over the sanitized image. Save and package adapters retain optional asset metadata with the image. Missing or out-of-range coordinates produce no marker. Historical assets without mapping are supported. A client with a strict older schema may reject records containing the new image metadata. No replay plan or action payload uses the marker.

@@ -8,6 +8,7 @@ fn workflow(with_image: bool) -> WorkflowData<ScreenshotAsset> {
     let asset = ScreenshotAsset {
         rgba: vec![0, 0, 0, 255, 8, 44, 90, 255],
         metadata: AssetMetadata {
+            click_marker: None,
             width: 2,
             height: 1,
             source_width: 2,
@@ -53,7 +54,11 @@ fn workflow(with_image: bool) -> WorkflowData<ScreenshotAsset> {
 fn round_trip_preserves_order_actions_and_exact_sanitized_pixels() {
     let control = ExportControl::default();
     for include in [true, false] {
-        let bytes = encode(workflow(include), &control).unwrap();
+        let mut source = workflow(include);
+        if let Some(image) = &mut source.steps[1].image {
+            image.metadata.click_marker = Some([1, 0]);
+        }
+        let bytes = encode(source, &control).unwrap();
         let names = envelope(&bytes).unwrap();
         assert_eq!(names.len(), if include { 2 } else { 1 });
         assert!(!names.contains(&"images/4.png"));
@@ -78,10 +83,70 @@ fn round_trip_preserves_order_actions_and_exact_sanitized_pixels() {
             assert!(include);
             assert_eq!(image.asset.rgba, [0, 0, 0, 255, 8, 44, 90, 255]);
             assert!(!image.bytes.is_empty());
+            assert_eq!(image.asset.metadata.marker_position(), Some((0.75, 0.5)));
         } else {
             assert!(!include);
         }
         assert!(result.steps[2].image.is_none());
+    }
+}
+
+#[test]
+fn portable_clicks_preserve_optional_qualification_and_read_legacy_json() {
+    use showhow_core::{ClickProfile, ClickQualification, MouseButton, TargetPoint};
+    let legacy = r#"{"type":"click","button":"left","point":{"space":"targetClientPixels","x":10,"y":12,"width":800,"height":600}}"#;
+    let Action::Click { point, .. } = serde_json::from_str(legacy).unwrap() else {
+        panic!("expected left-click")
+    };
+    assert_eq!(point.qualification, None);
+    let mut unknown: serde_json::Value = serde_json::from_str(legacy).unwrap();
+    unknown["point"]["qualification"] =
+        serde_json::json!({"profile":"futureProfile","dpi":120,"systemDpi":96});
+    let Action::Click {
+        point: unfamiliar, ..
+    } = serde_json::from_value(unknown).unwrap()
+    else {
+        panic!("expected left-click")
+    };
+    assert_eq!(
+        unfamiliar.qualification.unwrap().profile,
+        ClickProfile::Unknown
+    );
+    for qualification in [
+        None,
+        Some(ClickQualification {
+            profile: ClickProfile::ExcelWorksheet,
+            dpi: 120,
+            system_dpi: 96,
+        }),
+        Some(ClickQualification {
+            profile: ClickProfile::WindowsCalculator,
+            dpi: 96,
+            system_dpi: 96,
+        }),
+    ] {
+        let action = Action::Click {
+            button: MouseButton::Left,
+            point: TargetPoint {
+                qualification,
+                ..point
+            },
+        };
+        let mut source = workflow(false);
+        source.steps[1].source = StoredSource::Recorded {
+            sequence: 1,
+            action,
+        };
+        let control = ExportControl::default();
+        let bytes = encode(source, &control).unwrap();
+        assert!(
+            matches!(decode(&bytes, &control).unwrap().steps[1].source, StoredSource::Recorded { action: restored, .. } if restored == action)
+        );
+        let json = serde_json::to_value(action).unwrap();
+        assert_eq!(
+            json["point"].get("qualification").is_some(),
+            qualification.is_some()
+        );
     }
 }
 

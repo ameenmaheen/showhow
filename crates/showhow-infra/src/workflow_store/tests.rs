@@ -26,6 +26,7 @@ fn workflow(title: &str) -> WorkflowData<ScreenshotAsset> {
     let asset = ScreenshotAsset {
         rgba: vec![0, 0, 0, 255, 31, 44, 62, 255],
         metadata: AssetMetadata {
+            click_marker: None,
             width: 2,
             height: 1,
             source_width: 2,
@@ -130,7 +131,14 @@ fn deletion_checks_saved_revision_and_leaves_neighbor_and_export() {
 fn round_trip_preserves_order_identity_and_exact_sanitized_pixels() {
     let fixture = Fixture::new();
     let repo = fixture.repo();
-    let version = repo.save(None, workflow("Guide")).unwrap();
+    let mut source = workflow("Guide");
+    source.steps[1]
+        .image
+        .as_mut()
+        .unwrap()
+        .metadata
+        .click_marker = Some([1, 0]);
+    let version = repo.save(None, source).unwrap();
     let (loaded, data) = repo.load(&version.id).unwrap();
     assert_eq!(loaded, version);
     assert_eq!(data.title, "Guide");
@@ -152,6 +160,16 @@ fn round_trip_preserves_order_identity_and_exact_sanitized_pixels() {
         data.steps[1].image.as_ref().unwrap().asset.rgba,
         [0, 0, 0, 255, 31, 44, 62, 255]
     );
+    assert_eq!(
+        data.steps[1]
+            .image
+            .as_ref()
+            .unwrap()
+            .asset
+            .metadata
+            .marker_position(),
+        Some((0.75, 0.5))
+    );
     assert!(data.steps[2].image.is_none());
     let bytes = fs::read_to_string(repo.path(&version.id)).unwrap();
     assert!(!bytes.contains("imageId"));
@@ -161,6 +179,44 @@ fn round_trip_preserves_order_identity_and_exact_sanitized_pixels() {
     assert_eq!(updated.revision, 2);
     assert_eq!(repo.ids().unwrap().len(), 1);
     assert_eq!(repo.load(&version.id).unwrap().1.title, "Updated");
+}
+
+#[test]
+fn saved_click_qualification_is_optional_and_round_trips() {
+    use showhow_core::{ClickProfile, ClickQualification};
+    let fixture = Fixture::new();
+    let repo = fixture.repo();
+    for qualification in [
+        None,
+        Some(ClickQualification {
+            profile: ClickProfile::ExcelWorksheet,
+            dpi: 120,
+            system_dpi: 96,
+        }),
+    ] {
+        let mut data = workflow("Click");
+        let action = Action::Click {
+            button: MouseButton::Left,
+            point: TargetPoint {
+                space: CoordinateSpace::TargetClientPixels,
+                x: 20,
+                y: 30,
+                width: 600,
+                height: 400,
+                qualification,
+            },
+        };
+        data.steps[2].source = StoredSource::Recorded {
+            sequence: 2,
+            action,
+        };
+        let version = repo.save(None, data).unwrap();
+        assert!(
+            matches!(repo.load(&version.id).unwrap().1.steps[2].source, StoredSource::Recorded { action: restored, .. } if restored == action)
+        );
+        let json = fs::read_to_string(repo.path(&version.id)).unwrap();
+        assert_eq!(json.contains("\"qualification\""), qualification.is_some());
+    }
 }
 
 #[test]
@@ -288,6 +344,7 @@ fn strict_ids_actions_metadata_and_references_reject_invalid_records() {
         action: Action::Click {
             button: MouseButton::Left,
             point: TargetPoint {
+                qualification: None,
                 space: CoordinateSpace::TargetClientPixels,
                 x: 10,
                 y: 1,

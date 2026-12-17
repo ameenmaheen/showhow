@@ -15,11 +15,12 @@ use std::{
     time::{Duration, Instant},
 };
 #[cfg(windows)]
-use tauri::Emitter;
+use tauri::{Emitter, Manager};
 
 #[derive(Clone, Default, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReplayStatus {
+    pub target_name: Option<String>,
     pub plan_id: Option<u64>,
     pub approval: Option<ReplayApproval>,
     pub confirmation: Option<ReplayApproval>,
@@ -29,6 +30,8 @@ pub struct ReplayStatus {
     pub step: Option<showhow_core::ReplayStep>,
     phase: Phase,
     pub error: Option<AppError>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub click_mismatch: Option<showhow_core::ReplayClickMismatch>,
 }
 
 #[derive(Clone, Copy, serde::Serialize)]
@@ -73,6 +76,8 @@ pub struct Replay {
 
 struct Prepared {
     plan: ReplayPlan,
+    #[cfg(windows)]
+    target_name: String,
     #[cfg(windows)]
     external: Option<(TargetId, showhow_platform::ExternalReplayTarget)>,
 }
@@ -121,7 +126,10 @@ pub fn prepare_replay(
     target: TargetId,
 ) -> Result<ReplayPreview, AppError> {
     #[cfg(windows)]
-    let external = if target.0 == showhow_platform::RECEIVER_TARGET {
+    let external = if matches!(
+        target.0.as_str(),
+        showhow_platform::RECEIVER_TARGET | "showhow-manual-review"
+    ) {
         None
     } else {
         Some((target.clone(), replay.catalog.resolve(&target)?))
@@ -131,10 +139,29 @@ pub fn prepare_replay(
         .as_ref()
         .ok_or(ReplayError::InvalidState.as_app_error())?;
     let mut prepared = lock(&replay.prepared);
+    #[cfg(windows)]
+    let manual = target.0 == "showhow-manual-review";
     let plan = service.prepare_replay_plan(revision, target)?;
     #[cfg(windows)]
-    let plan = if external.is_some() {
-        plan.for_external_target()
+    let target_name = external
+        .as_ref()
+        .map_or(
+            if manual {
+                "Manual review"
+            } else {
+                "ShowHow controlled receiver"
+            },
+            |(_, selected)| selected.display_name(),
+        )
+        .to_owned();
+    #[cfg(windows)]
+    let plan = if let Some((_, selected)) = &external {
+        plan.for_external_profile(
+            selected.replay_click_context(),
+            selected.profile() == showhow_core::ClickProfile::ExcelWorksheet,
+        )
+    } else if manual {
+        plan.for_manual_review()
     } else {
         plan
     };
@@ -146,6 +173,8 @@ pub fn prepare_replay(
         plan,
         #[cfg(windows)]
         external,
+        #[cfg(windows)]
+        target_name,
     });
     Ok(preview)
 }
@@ -181,7 +210,11 @@ pub fn approve_replay(
         {
             return Err(ReplayError::InvalidState.as_app_error());
         }
-        let Prepared { plan, external } = {
+        let Prepared {
+            plan,
+            external,
+            target_name,
+        } = {
             let mut prepared = lock(&replay.prepared);
             if prepared.as_ref().map(|value| value.plan.id()) != Some(id) {
                 return Err(AppError::STALE);
@@ -194,6 +227,10 @@ pub fn approve_replay(
             return Err(AppError::STALE);
         }
         let is_external = external.is_some();
+        let owner = app
+            .get_webview_window("main")
+            .and_then(|window| window.hwnd().ok())
+            .map_or(0, |hwnd| hwnd.0 as usize);
         let (approved, runtime) = service.reserve_replay(plan, id)?;
         let latch = Arc::new(ReplayIntervention::default());
         let (commands, receiver) = mpsc::sync_channel(4);
@@ -205,6 +242,7 @@ pub fn approve_replay(
             ReplayStatus {
                 plan_id: Some(id),
                 phase: Phase::Starting,
+                target_name: Some(target_name),
                 external: is_external,
                 ..ReplayStatus::default()
             },
@@ -219,9 +257,12 @@ pub fn approve_replay(
                     task_latch,
                     &app,
                     &status,
-                    (id, external),
+                    (id, external, owner),
                 );
-                let last_outcome = lock(&status).outcome;
+                let (last_outcome, click_mismatch) = {
+                    let snapshot = lock(&status);
+                    (snapshot.outcome, snapshot.click_mismatch)
+                };
                 publish(
                     &app,
                     &status,
@@ -233,6 +274,7 @@ pub fn approve_replay(
                             Phase::Stopped
                         },
                         error: outcome.err(),
+                        click_mismatch,
                         external: is_external,
                         outcome: if is_external && outcome.is_err() {
                             Some(Outcome::FailedOrUncertain)
@@ -421,8 +463,14 @@ impl Replay {
 }
 
 #[cfg(windows)]
-fn publish(app: &tauri::AppHandle, state: &Mutex<ReplayStatus>, value: ReplayStatus) {
-    *lock(state) = value.clone();
+fn publish(app: &tauri::AppHandle, state: &Mutex<ReplayStatus>, mut value: ReplayStatus) {
+    {
+        let mut current = lock(state);
+        if value.target_name.is_none() && value.plan_id == current.plan_id {
+            value.target_name.clone_from(&current.target_name);
+        }
+        *current = value.clone();
+    }
     let _ = app.emit_to("main", "showhow:replay-progress", value);
 }
 
@@ -437,9 +485,10 @@ fn run(
     destination: (
         u64,
         Option<(TargetId, showhow_platform::ExternalReplayTarget)>,
+        usize,
     ),
 ) -> Result<(), AppError> {
-    let (id, external) = destination;
+    let (id, external, owner) = destination;
     let is_external = external.is_some();
     let mut desktop = showhow_platform::WindowsSessionLock.acquire()?;
     let seed = (uuid::Uuid::new_v4().as_u128() as usize) >> 1;
@@ -458,6 +507,7 @@ fn run(
         &commands,
         &latch,
         &mut receiver,
+        owner,
         |phase, approved, outcome| {
             if phase == Phase::Complete {
                 let mut current = lock(status);
@@ -479,10 +529,21 @@ fn run(
                     manual: waiting && approved.is_manual(),
                     step: approved.current_step().cloned(),
                     error: None,
+                    click_mismatch: None,
+                    target_name: None,
                 },
             );
         },
     );
+    if matches!(result, Err(error) if matches!(error.code, "geometry_change" | "display_change" | "replay_target"))
+        && let Some(showhow_core::ReplayStep {
+            operation: showhow_core::ReplayOperation::LeftClick { point },
+            ..
+        }) = approved.current_step()
+    {
+        let mismatch = receiver.external_click_mismatch(*point);
+        lock(status).click_mismatch = mismatch;
+    }
     drop(receiver);
     let cleanup = desktop.release();
     result.and(cleanup)
@@ -494,12 +555,13 @@ fn run_steps(
     commands: &mpsc::Receiver<Control>,
     latch: &ReplayIntervention,
     receiver: &mut showhow_platform::WindowsReplay,
+    owner: usize,
     update: impl Fn(Phase, &ApprovedReplay, Option<Outcome>),
 ) -> Result<(), AppError> {
     use showhow_core::ReplayState;
     let mut pending = None;
     let mut focus_deadline = None;
-    let mut focused_since = None;
+    let mut focus_requested = false;
     let deadline = Instant::now() + Duration::from_secs(300);
     let mut outcome = None;
     update(Phase::Waiting, approved, outcome);
@@ -514,10 +576,13 @@ fn run_steps(
                 if pending.is_none() && approved.next_approval() == Some(step) =>
             {
                 pending = Some(step);
+                focus_requested = false;
                 focus_deadline = Some(Instant::now() + Duration::from_secs(10));
-                focused_since = None;
                 outcome = None;
-                update(Phase::FocusReceiver, approved, outcome);
+                if !approved.is_manual() {
+                    receiver.arm_handoff();
+                    update(Phase::FocusReceiver, approved, outcome);
+                }
             }
             Ok(Control::Pause) if approved.pause().is_ok() => {
                 pending = None;
@@ -561,17 +626,18 @@ fn run_steps(
             }
             _ => {}
         }
-        if !receiver.ready_for_handoff() {
-            focused_since = None;
-        }
         if let Some(step) = pending {
             if focus_deadline.is_some_and(|expires| Instant::now() >= expires) {
                 return Err(ReplayError::FocusTimeout.as_app_error());
             }
-            let ready = receiver.ready_for_handoff()
-                && focused_since.get_or_insert_with(Instant::now).elapsed()
-                    >= Duration::from_millis(250);
-            if approved.is_manual() || ready {
+            if !approved.is_manual()
+                && !focus_requested
+                && showhow_platform::WindowsReplay::inputs_released()
+            {
+                focus_requested = true;
+                receiver.request_target_focus(owner, latch);
+            }
+            if approved.is_manual() || receiver.handoff_is_stable() {
                 approved
                     .approve_step(step, receiver, latch)
                     .map_err(ReplayError::as_app_error)?;
@@ -587,6 +653,9 @@ fn run_steps(
                     Phase::Waiting
                 };
                 update(phase, approved, outcome);
+                if phase == Phase::AwaitingOutcome {
+                    receiver.request_confirmation_focus(owner, latch);
+                }
             }
         }
         std::thread::sleep(Duration::from_millis(5));
@@ -604,6 +673,282 @@ mod tests {
         },
         w,
     };
+
+    #[test]
+    #[ignore = "requires an explicitly supplied disposable blank Excel workbook on the Windows desktop"]
+    fn live_tauri_external_excel_click_handoff() {
+        use showhow_core::{
+            ClickProfile, ClickQualification, CoordinateSpace, MouseButton, TargetPoint,
+        };
+        use windows_sys::Win32::{
+            Foundation::{HWND, POINT, RECT},
+            Graphics::Gdi::ClientToScreen,
+            UI::{
+                HiDpi::{GetDpiForSystem, GetDpiForWindow},
+                Input::KeyboardAndMouse::{
+                    KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, VK_MENU, VK_RETURN,
+                    VK_TAB, keybd_event, mouse_event,
+                },
+                WindowsAndMessaging::{
+                    GA_ROOT, GUITHREADINFO, GetAncestor, GetClientRect, GetCursorPos,
+                    GetForegroundWindow, GetGUIThreadInfo, SetCursorPos, WindowFromPoint,
+                },
+            },
+        };
+        let workbook = std::env::var("SHOWHOW_TEST_BLANK_EXCEL_HWND")
+            .unwrap()
+            .parse::<usize>()
+            .unwrap();
+        let hwnd = workbook as HWND;
+        assert_eq!(unsafe { FindWindowW(w!("XLMAIN"), std::ptr::null()) }, hwnd);
+        assert_eq!(
+            showhow_platform::ReplayCatalog::default()
+                .discover()
+                .unwrap()
+                .len(),
+            1,
+            "the disposable workbook must be the only eligible Excel window"
+        );
+        let thread = unsafe { GetWindowThreadProcessId(hwnd, std::ptr::null_mut()) };
+        assert_ne!(thread, 0);
+        let mut info = GUITHREADINFO {
+            cbSize: size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        let mut sheet = RECT::default();
+        let mut client = RECT::default();
+        let mut sheet_origin = POINT::default();
+        let mut client_origin = POINT::default();
+        let mut cursor = POINT::default();
+        let point = unsafe {
+            assert_ne!(GetGUIThreadInfo(thread, &mut info), 0);
+            assert!(!info.hwndFocus.is_null());
+            assert_eq!(GetAncestor(info.hwndFocus, GA_ROOT), hwnd);
+            assert_ne!(GetClientRect(info.hwndFocus, &mut sheet), 0);
+            assert_ne!(GetClientRect(hwnd, &mut client), 0);
+            assert_ne!(ClientToScreen(info.hwndFocus, &mut sheet_origin), 0);
+            assert_ne!(ClientToScreen(hwnd, &mut client_origin), 0);
+            assert_ne!(GetCursorPos(&mut cursor), 0);
+            let mut offset_x = sheet.right / 3;
+            let offset_y = sheet.bottom / 3;
+            if (sheet_origin.x + offset_x, sheet_origin.y + offset_y) == (cursor.x, cursor.y) {
+                offset_x = sheet.right * 2 / 3;
+            }
+            TargetPoint {
+                space: CoordinateSpace::TargetClientPixels,
+                x: sheet_origin.x - client_origin.x + offset_x,
+                y: sheet_origin.y - client_origin.y + offset_y,
+                width: client.right,
+                height: client.bottom,
+                qualification: Some(ClickQualification {
+                    profile: ClickProfile::ExcelWorksheet,
+                    dpi: GetDpiForWindow(hwnd),
+                    system_dpi: GetDpiForSystem(),
+                }),
+            }
+        };
+        let app = crate::build_app(Arc::new(crate::recording::DesktopEvents::default())).unwrap();
+        let handle = app.handle().clone();
+        let service = handle.state::<AppState>().recording.clone().unwrap();
+        service
+            .import_package(
+                service.snapshot().revision,
+                false,
+                WorkflowData {
+                    title: "Disposable Excel click probe".into(),
+                    description: String::new(),
+                    next_step_id: 2,
+                    steps: vec![StoredStep {
+                        id: 1,
+                        instruction: "Select a blank cell".into(),
+                        image: None,
+                        source: StoredSource::Recorded {
+                            sequence: 1,
+                            action: Action::Click {
+                                button: MouseButton::Left,
+                                point,
+                            },
+                        },
+                    }],
+                },
+            )
+            .unwrap();
+        let webview = handle.get_webview_window("main").unwrap();
+        let driver = std::thread::spawn(move || {
+            let run = || -> Result<(), String> {
+                // Use the actual bundled React controls and the registered production IPC.
+                webview.eval(r#"(() => {
+                    const click = name => {
+                        const b = [...document.querySelectorAll('button')].find(
+                            x => !x.disabled && (x.getAttribute('aria-label') || x.textContent.trim()) === name);
+                        if (!b) return false;
+                        b.click();
+                        return true;
+                    };
+                    const actions = [
+                        () => click('Replay'), () => click('Find external windows'),
+                        () => {
+                            const choice = document.querySelector('option[value^="external-excel-"]');
+                            if (!choice) return false;
+                            const select = choice.parentElement;
+                            select.value = choice.value;
+                            select.dispatchEvent(new Event('change', { bubbles: true }));
+                            return true;
+                        },
+                        () => click('Prepare replay plan'), () => click('Review plan approval'),
+                        () => click('Continue'),
+                    ];
+                    let i = 0;
+                    const timer = setInterval(() => {
+                        if (actions[i]()) i++;
+                        if (i === actions.length) clearInterval(timer);
+                    }, 100);
+                    setTimeout(() => clearInterval(timer), 15000);
+                })()"#).map_err(|error| error.to_string())?;
+                let approval_mode = std::env::var("SHOWHOW_TEST_NATIVE_APPROVAL").ok();
+                let approval_probe = r#"(nativeApproval => {
+                        const timer = setInterval(() => {
+                            const button = [...document.querySelectorAll('button')].find(
+                                element => !element.disabled && element.textContent.trim() === 'Approve this input');
+                            if (!button) return;
+                            clearInterval(timer);
+                            if (!nativeApproval) { button.click(); return; }
+                            button.scrollIntoView({block:'center'});
+                            button.focus();
+                            const r = button.getBoundingClientRect();
+                            const x = Math.round((r.left + r.width / 2) * devicePixelRatio);
+                            const y = Math.round((r.top + r.height / 2) * devicePixelRatio);
+                            location.hash = 'probe-approve-' + x + '-' + y;
+                        }, 100);
+                        setTimeout(() => clearInterval(timer), 15000);
+                    })"#;
+                webview
+                    .eval(format!("{approval_probe}({})", approval_mode.is_some()))
+                    .map_err(|error| error.to_string())?;
+                let replay = handle.state::<Replay>();
+                let deadline = Instant::now() + Duration::from_secs(23);
+                let mut requested_focus = false;
+                let mut approved = false;
+                while Instant::now() < deadline {
+                    let status = lock(&replay.status).clone();
+                    if !approved
+                        && let Ok(url) = webview.url()
+                        && let Some(point) = url
+                            .fragment()
+                            .and_then(|hash| hash.strip_prefix("probe-approve-"))
+                    {
+                        eprintln!("Approval control located via bundled UI");
+                        if approval_mode.is_some() {
+                            let app_hwnd = webview.hwnd().map_err(|error| error.to_string())?.0;
+                            if unsafe { GetForegroundWindow() } != app_hwnd {
+                                let _ = webview.set_focus();
+                                std::thread::sleep(Duration::from_millis(80));
+                            }
+                            if unsafe { GetForegroundWindow() } != app_hwnd {
+                                return Err(
+                                    "ShowHow approval window did not have foreground focus".into(),
+                                );
+                            }
+                            match approval_mode.as_deref() {
+                                Some("keyboard") => unsafe {
+                                    keybd_event(VK_RETURN as u8, 0, 0, 0);
+                                    keybd_event(VK_RETURN as u8, 0, KEYEVENTF_KEYUP, 0);
+                                },
+                                Some("mouse") => {
+                                    let (x, y) = point.split_once('-').ok_or("Invalid UI point")?;
+                                    let mut point = POINT {
+                                        x: x.parse().map_err(|_| "Invalid UI x coordinate")?,
+                                        y: y.parse().map_err(|_| "Invalid UI y coordinate")?,
+                                    };
+                                    unsafe {
+                                        if ClientToScreen(app_hwnd, &mut point) == 0
+                                            || GetAncestor(WindowFromPoint(point), GA_ROOT)
+                                                != app_hwnd
+                                            || SetCursorPos(point.x, point.y) == 0
+                                        {
+                                            return Err(
+                                                "Test approval point is outside the ShowHow window"
+                                                    .into(),
+                                            );
+                                        }
+                                        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0);
+                                        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0);
+                                    }
+                                }
+                                _ => return Err("Unknown native approval mode".into()),
+                            }
+                        }
+                        approved = true;
+                    }
+                    if let Some(error) = status.error {
+                        return Err(format!("{}: {}", error.code, error.message));
+                    }
+                    if matches!(status.outcome, Some(Outcome::SubmittedAndObserved)) {
+                        return Ok(());
+                    }
+                    if status.phase == Phase::FocusReceiver && !requested_focus {
+                        let hwnd = workbook as HWND;
+                        if unsafe { FindWindowW(w!("XLMAIN"), std::ptr::null()) } != hwnd {
+                            return Err("The disposable workbook identity changed".into());
+                        }
+                        // Test handoff only. No keyboard or focus bypass is used.
+                        if unsafe { GetForegroundWindow() } == hwnd {
+                            eprintln!("Automatic handoff already focused the disposable workbook.");
+                        } else if std::env::var_os("SHOWHOW_TEST_NATIVE_ALT_TAB").is_some() {
+                            let app_hwnd = webview.hwnd().map_err(|error| error.to_string())?.0;
+                            if unsafe { GetForegroundWindow() } != app_hwnd {
+                                return Err(
+                                    "ShowHow must be foreground for the test Alt+Tab chord".into(),
+                                );
+                            }
+                            unsafe {
+                                keybd_event(VK_MENU as u8, 0, 0, 0);
+                                keybd_event(VK_TAB as u8, 0, 0, 0);
+                                keybd_event(VK_TAB as u8, 0, KEYEVENTF_KEYUP, 0);
+                                keybd_event(VK_MENU as u8, 0, KEYEVENTF_KEYUP, 0);
+                            }
+                        } else if std::env::var_os("SHOWHOW_TEST_MANUAL_FOCUS").is_none() {
+                            unsafe {
+                                SetForegroundWindow(hwnd);
+                            }
+                        } else {
+                            eprintln!(
+                                "Switch to the disposable blank Excel workbook with Alt+Tab, then release input."
+                            );
+                        }
+                        requested_focus = true;
+                        eprintln!(
+                            "Excel handoff requested; foreground: {}",
+                            unsafe { GetForegroundWindow() } == hwnd
+                        );
+                    }
+                    std::thread::sleep(Duration::from_millis(30));
+                }
+                let status = lock(&replay.status).clone();
+                Err(format!(
+                    "Integrated Excel click did not reach outcome confirmation (approval sent: {approved}, plan active: {}, token present: {}, prepared: {}, hash present: {})",
+                    status.plan_id.is_some(),
+                    status.approval.is_some(),
+                    lock(&replay.prepared).is_some(),
+                    webview
+                        .url()
+                        .ok()
+                        .and_then(|url| url.fragment().map(str::to_owned))
+                        .is_some()
+                ))
+            };
+            std::thread::sleep(Duration::from_secs(2));
+            let result = run();
+            handle.state::<Replay>().request_stop();
+            handle.exit(0);
+            result
+        });
+        let cleanup = app.handle().clone();
+        app.run_return(|_, _| {});
+        cleanup.state::<Replay>().shutdown();
+        let result = driver.join().unwrap();
+        assert!(result.is_ok(), "{result:?}");
+    }
 
     #[test]
     #[ignore = "opt-in local visual test with synthetic data"]
@@ -630,6 +975,18 @@ mod tests {
         });
         app.run_return(|handle, event| {
             if matches!(event, tauri::RunEvent::Ready) {
+                use showhow_core::{
+                    CoordinateSpace, MouseButton, ScreenshotEncoder, ScreenshotFrame, TargetPoint,
+                };
+                let sample = showhow_infra::PngPreviewEncoder
+                    .encode(ScreenshotFrame {
+                        click_marker: Some([64, 90]),
+                        rgba: [225, 237, 248, 255].repeat(320 * 180),
+                        width: 320,
+                        height: 180,
+                        dpi: 96,
+                    })
+                    .unwrap();
                 let service = handle.state::<AppState>().recording.clone().unwrap();
                 let library = handle.state::<crate::persistence::Library>();
                 let repository = library.0.as_ref().unwrap();
@@ -672,9 +1029,23 @@ mod tests {
                                         ),
                                         source: StoredSource::Recorded {
                                             sequence: id as usize,
-                                            action: Action::Shortcut { key: Shortcut::F8 },
+                                            action: if id == 8 {
+                                                Action::Click {
+                                                    button: MouseButton::Left,
+                                                    point: TargetPoint {
+                                                        space: CoordinateSpace::TargetClientPixels,
+                                                        x: 64,
+                                                        y: 90,
+                                                        width: 320,
+                                                        height: 180,
+                                                        qualification: None,
+                                                    },
+                                                }
+                                            } else {
+                                                Action::Shortcut { key: Shortcut::F8 }
+                                            },
                                         },
-                                        image: None,
+                                        image: (id == 8).then(|| sample.clone()),
                                     })
                                     .collect(),
                             },
@@ -755,12 +1126,12 @@ mod tests {
                             return true;
                         },
                         () => !!button('Save All Changes') && !button('Save All Changes').disabled && click('Replay'),
-                        () => !!button('Prepare for controlled receiver') &&
-                            button('Prepare for controlled receiver').disabled && click('Editor'),
+                        () => !!button('Prepare replay plan') &&
+                            button('Prepare replay plan').disabled && click('Editor'),
                         () => click('Save All Changes'),
                         () => Boolean(document.querySelector('dialog:modal')?.textContent.includes('Changes applied')) && click('OK'),
                         () => !!button('Save All Changes') && button('Save All Changes').disabled && click('Replay'),
-                        () => click('Prepare for controlled receiver'),
+                        () => click('Prepare replay plan'),
                         () => click('Review plan approval'),
                         () => click('Continue'),
                         () => click('Approve this input'),

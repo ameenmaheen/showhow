@@ -1,7 +1,7 @@
 use printpdf::{
-    Color, FontId, Mm, Op, ParsedFont, PdfDocument, PdfFontHandle, PdfPage, PdfParseErrorSeverity,
-    PdfSaveOptions, Point, Pt, RawImage, RawImageData, RawImageFormat, Rgb, TextItem,
-    XObjectTransform,
+    Color, FontId, Line, LinePoint, Mm, Op, ParsedFont, PdfDocument, PdfFontHandle, PdfPage,
+    PdfParseErrorSeverity, PdfSaveOptions, Point, Pt, RawImage, RawImageData, RawImageFormat, Rgb,
+    TextItem, XObjectTransform,
 };
 use showhow_core::{AppError, ExportControl, ExportSnapshot, ScreenshotAsset};
 use std::{
@@ -108,8 +108,52 @@ impl Layout<'_> {
                 ..Default::default()
             },
         });
+        if let Some((x, y)) = asset.metadata.marker_position() {
+            self.click_marker(x, y, width * scale, shown_height);
+        }
         self.y -= 4.0;
         Ok(())
+    }
+
+    fn click_marker(&mut self, x: f32, y: f32, width: f32, height: f32) {
+        let radius = 7.0_f32.min(width / 4.0).min(height / 4.0);
+        let points: Vec<_> = (0..=32)
+            .map(|index| {
+                let angle = std::f32::consts::TAU * index as f32 / 32.0;
+                let px = x * width + angle.cos() * radius;
+                let py = (1.0 - y) * height + angle.sin() * radius;
+                ((2.0..=width - 2.0).contains(&px) && (2.0..=height - 2.0).contains(&py)).then_some(
+                    LinePoint {
+                        p: Point {
+                            x: Pt(MARGIN + px),
+                            y: Pt(self.y + py),
+                        },
+                        bezier: false,
+                    },
+                )
+            })
+            .collect();
+        self.ops.push(Op::SaveGraphicsState);
+        for (thickness, r, g, b) in [(4.0, 1.0, 1.0, 1.0), (2.0, 0.0, 0.42, 0.78)] {
+            self.ops.push(Op::SetOutlineThickness { pt: Pt(thickness) });
+            self.ops.push(Op::SetOutlineColor {
+                col: Color::Rgb(Rgb {
+                    r,
+                    g,
+                    b,
+                    icc_profile: None,
+                }),
+            });
+            for run in points.split(Option::is_none).filter(|run| run.len() > 1) {
+                self.ops.push(Op::DrawLine {
+                    line: Line {
+                        points: run.iter().flatten().cloned().collect(),
+                        is_closed: false,
+                    },
+                });
+            }
+        }
+        self.ops.push(Op::RestoreGraphicsState);
     }
 
     fn finish(mut self) -> Vec<PdfPage> {

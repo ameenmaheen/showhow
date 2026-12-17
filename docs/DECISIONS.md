@@ -1,5 +1,7 @@
 # Feasibility decisions
 
+[ShowHow documentation home](../README.md)
+
 ## Windows spike closure
 
 | Decision | Rationale | Status |
@@ -159,3 +161,11 @@ Enigo 0.6.1 collapses zero and partial Windows submissions into one error. Its d
 | RPL2-D08 | Qualify with a separate exact-count fixture and a single ordinary app. Keep click injection, OCR, UI Automation and adaptive replay deferred. |
 
 ADR-001 through ADR-027 remain in force. RPL-D01 through RPL-D10 continue to govern the controlled-receiver path.
+
+## RPL-002B implementation decision
+
+Store optional Excel worksheet profile and DPI with the existing client-pixel point. Missing or incompatible qualification preserves the manual fallback. Treat portable metadata as data and recheck actual target, worksheet hit, geometry, DPI and input before native movement and click submission. Keep the controlled receiver and previously approved ADRs intact.
+
+## VIS-001 presentation decision
+
+Attach an optional verified source-frame click pixel to screenshot metadata. Draw the marker independently in the Editor and PDF to preserve retained pixels, exact redaction and replay payloads. Omit markers when bounds or mapping cannot be verified. This implementation adds no runtime dependency and retains support for historical images without markers.

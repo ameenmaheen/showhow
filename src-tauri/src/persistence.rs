@@ -68,7 +68,7 @@ fn service(app: &AppState) -> Result<Arc<showhow_core::RecordingService>, AppErr
     app.recording.clone().ok_or(AppError::UNSUPPORTED)
 }
 
-fn repository(library: &Library) -> Result<Arc<dyn WorkflowRepository>, AppError> {
+pub(crate) fn repository(library: &Library) -> Result<Arc<dyn WorkflowRepository>, AppError> {
     library.0.clone().ok_or(AppError::STORE_IO)
 }
 

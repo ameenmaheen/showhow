@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { RedactionSelection, WorkflowDraft, WorkflowEdit } from '../../types/recording';
-import { CapturePreview, captureLabel } from './CapturePreview';
+import { CapturePreview, CaptureFeedback } from './CapturePreview';
+import { Feedback } from '../../components/Feedback';
+import type { FeedbackDetails } from '../../lib/feedback';
 import type { useRecording } from './useRecording';
 
 interface Props {
@@ -13,14 +15,15 @@ interface Props {
   exportPdf: () => void;
   cancelExport: () => void;
   pdfRunning: boolean;
-  pdfProgress: string;
+  pdfProgress?: FeedbackDetails;
   pdfCancellable: boolean;
+  persistenceBusy?: boolean;
   edit: (change: WorkflowEdit) => Promise<boolean>;
   redact: (stepId: number, imageId: string, selection: RedactionSelection) => Promise<boolean>;
 }
 
 export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, textEditor, previewReady, edit, redact,
-  cancelExport, pdfRunning, pdfProgress, pdfCancellable }: Props) {
+  cancelExport, pdfRunning, pdfProgress, pdfCancellable, persistenceBusy }: Props) {
   const [openStep, setOpenStep] = useState<number>();
   const [selectedStep, setSelectedStep] = useState<number>();
   const { pendingText, saveStatus, updateText, discardText, manualText, setManualText, hasPendingEdits } = textEditor;
@@ -30,23 +33,32 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
   const selectedId = workflow.steps.some((step) => step.id === selectedStep) ? selectedStep : workflow.steps[0]?.id;
 
   return (
-    <section className="panel" aria-labelledby="workflow-heading">
-      <h2 id="workflow-heading">Workflow review</h2>
+    <section className="panel" aria-label="Workflow review">
       <p>Save Workflow writes the current draft to your local library. Save All Changes applies text to the editor.</p>
       <div className="workflow-save">
-        <div className="recording-controls">
-          {hasPendingEdits && <button type="button" className="discard-workflow" disabled={textDisabled} onClick={discardText}>Discard unsaved changes</button>}
-        </div>
-        <p role="status">{saveStatus.state === 'saving' ? 'Saving…' : saveStatus.state === 'failed' ? 'Save failed. Unsaved changes kept.' :
-          hasPendingEdits ? 'Unsaved changes' : saveStatus.state === 'saved' ? 'Saved in editor' : 'No pending text edits'}</p>
-        {saveStatus.state === 'failed' && <p role="alert">{saveStatus.message}</p>}
-        {!originalSession && <p role="alert">These edits belong to a different workflow. Discard them to continue.</p>}
+        {hasPendingEdits && <div className="recording-controls">
+          <button type="button" className="discard-workflow" disabled={textDisabled} onClick={discardText}>Discard unsaved changes</button>
+        </div>}
+        {saveStatus.state === 'failed' ? <Feedback details={saveStatus.feedback} /> :
+          <p role="status">{saveStatus.state === 'saving' ? 'Applying changes…' : hasPendingEdits ? 'Unsaved changes' :
+            saveStatus.state === 'saved' ? 'Saved in editor' : 'No pending text edits'}</p>}
+        {!originalSession && <Feedback details={{ severity: 'warning', title: 'Edits belong to another workflow',
+          message: 'The pending edits cannot be applied to this draft.', resolution: 'Copy any text you want to keep before discarding it.' }} />}
       </div>
-      <div className="recording-controls">
-        {pdfRunning && <button type="button" disabled={!pdfCancellable} onClick={cancelExport}>Cancel export</button>}
-      </div>
-      <p>Save or discard pending text edits and add or clear any new manual step before exporting. Review screenshots for sensitive information.</p>
-      {pdfProgress && <p role="status">{pdfProgress}</p>}
+      {structureDisabled && <Feedback details={{ severity: 'info', title: 'Step changes are unavailable', message: hasPendingEdits
+        ? 'Apply or discard pending edits before changing steps, screenshots or redactions.'
+        : 'Finish the active operation and wait for the workflow to be ready.' }} />}
+      {pdfRunning && <div className="recording-controls">
+        <button type="button" disabled={!pdfCancellable} onClick={cancelExport}>Cancel export</button>
+      </div>}
+      {pdfRunning && !pdfCancellable && <Feedback details={{ severity: 'info', title: 'Cancel export is unavailable here',
+        message: pdfProgress?.title === 'Choose export destination' ? 'Use Cancel in the Save dialog.'
+          : 'Wait for ShowHow to finish or acknowledge the current export step.' }} />}
+      {!pdfRunning && (hasPendingEdits || disabled || persistenceBusy || !workflow.steps.length) &&
+        <Feedback details={{ severity: 'info', title: 'PDF export is unavailable',
+          message: hasPendingEdits ? 'Apply or discard pending edits, including any unfinished manual step.'
+            : !workflow.steps.length ? 'Add at least one step before exporting.' : 'Finish active operations and wait for the current workflow to be ready.' }} />}
+      {pdfProgress && <Feedback details={pdfProgress} />}
       <div className="workflow-form">
         <fieldset disabled={textDisabled || !originalSession}>
           <label>Workflow title <input value={changes?.get('title')?.value ?? workflow.title} maxLength={160}
@@ -61,7 +73,7 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
         {workflow.steps.map((step, index) => <button type="button" key={step.id}
           aria-current={selectedId === step.id ? 'step' : undefined}
           onClick={() => { setSelectedStep(step.id); setOpenStep(undefined); }}>
-          {index + 1}. {step.instruction}
+          <span className="step-number">{index + 1}.</span> <span>{step.instruction}</span>
         </button>)}
       </nav>
       <ol className="workflow-steps">
@@ -85,7 +97,7 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
                 <button type="button" aria-label={`Delete step ${index + 1}`} disabled={structureDisabled}
                   onClick={() => edit({ type: 'delete', stepId: step.id })}>Delete step</button>
               </div>
-              <p>{capture ? captureLabel(capture) : 'No screenshot'}</p>
+              {capture ? <CaptureFeedback capture={capture} /> : <p>No screenshot</p>}
               {capture?.status === 'captured' && (
                 <>
                   <small>Retained image {capture.asset.width} × {capture.asset.height} px</small>
@@ -94,7 +106,7 @@ export function WorkflowEditor({ sessionId, workflow, disabled, textDisabled, te
                     <button type="button" disabled={structureDisabled}
                       onClick={() => edit({ type: 'removeScreenshot', stepId: step.id })}>Remove screenshot</button>
                   </div>
-                  {previewReady && openStep === step.id && <CapturePreview key={capture.imageId} sessionId={sessionId} imageId={capture.imageId}
+                  {previewReady && openStep === step.id && <CapturePreview key={capture.imageId} sessionId={sessionId} imageId={capture.imageId} asset={capture.asset}
                     close={() => setOpenStep(undefined)} redaction={{ width: capture.width, height: capture.height, disabled: structureDisabled,
                       apply: (selection) => redact(step.id, capture.imageId, selection) }} />}
                 </>

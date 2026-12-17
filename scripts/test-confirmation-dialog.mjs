@@ -101,7 +101,26 @@ try {
   await key('Escape', 27);
   await until("!document.querySelector('dialog')");
   assert.equal(await evaluate("document.activeElement.id"), 'open');
-  console.log('Edge confirmation checks passed: centering, focus, keyboard, backdrop blocking, Escape, and progress.');
+  const inline = await evaluate(`(() => {
+    const element = document.querySelector('#inline-feedback');
+    return { role: element.getAttribute('role'), text: element.textContent, severity: element.dataset.severity };
+  })()`);
+  assert.equal(inline.role, 'status');
+  assert.equal(inline.severity, 'warning');
+  assert.match(inline.text, /Warning.*Apply the edits before exporting.*pending_edit_conflict/);
+  await evaluate("document.querySelector('#notice').focus({ preventScroll: true }); document.querySelector('#notice').click()");
+  await until("document.querySelector('dialog')?.matches(':modal') && document.activeElement.textContent === 'OK'");
+  const notice = await evaluate(`(() => {
+    const dialog = document.querySelector('dialog');
+    const description = document.getElementById(dialog.getAttribute('aria-describedby'));
+    return { text: description.textContent, buttons: [...dialog.querySelectorAll('button')].map(button => button.textContent) };
+  })()`);
+  assert.deepEqual(notice.buttons, ['OK']);
+  assert.match(notice.text, /Error.*target may have received it.*Check the target.*replay_delivery/);
+  await key('Escape', 27);
+  await until("!document.querySelector('dialog')");
+  assert.equal(await evaluate("document.activeElement.id"), 'notice');
+  console.log('Edge checks passed: confirmation centering, focus, keyboard, backdrop, progress, inline feedback and modal feedback.');
 } finally {
   socket?.close();
   edge?.kill();

@@ -1,0 +1,15 @@
+sequenceDiagram
+    actor User
+    participant UI as ShowHow workspace
+    participant Rust as Backend operation or session
+    User->>UI: Request an action
+    UI->>Rust: Existing validated IPC request
+    Rust-->>UI: Result, safe diagnostic, or authoritative status
+    alt Critical failure
+        UI-->>User: Single-OK modal with severity and known impact
+        User->>UI: Dismiss
+        UI-->>User: Restore previous focus when available
+    else Recoverable or blocked
+        UI-->>User: Inline explanation and available next step
+    end
+    Note over UI,Rust: Dismissal and recovery guidance grant no backend permission

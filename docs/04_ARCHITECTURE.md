@@ -1,5 +1,7 @@
 # ShowHow architecture
 
+[ShowHow documentation home](../README.md)
+
 UX-001 exposes separate views over the shared workflow session and places library management in a dedicated view. Deletion uses the existing persistence reservation and writer lock. The repository deletes only the validated, revision-matched private record.
 
 RPL-001 keeps plan and approval policy in `showhow-core`. The Tauri worker owns a coordinator reservation and drives the controlled receiver in `showhow-platform` under the existing desktop mutex. The renderer supplies the workflow revision and approval identifiers. The renderer cannot supply a native HWND, screen coordinates, a native event tag, or a process to inject into.
@@ -80,3 +82,37 @@ The Windows adapter allows the status popup to overlap the selected target when 
 ## RPL-002A attended external replay
 
 The Windows adapter adds a replay-specific target catalog beside recording. Tauri binds a resolved target to the immutable core plan and keeps that binding private. The external worker retains a process handle and watches window destruction while using its own hidden notification window. The core advances a submitted external input only after the user confirms its effect. Controlled-receiver delivery continues to require tagged receipt. The initial external profile covers one standard-user desktop Excel worksheet on a single display, with desktop qualification pending.
+
+## RPL-002B worksheet click qualification
+
+The core compares optional click profile and DPI metadata together with the existing physical client dimensions and coordinate space. The selected workbook remains backend-owned. The Windows adapter checks both the foreground workbook and the exact focused worksheet hit before pointer movement and again before click submission. Recording collects the optional metadata only for qualified worksheet clicks. See the [design](06_SOFTWARE_DESIGN.md#rpl-002b-external-left-click).
+
+## Release candidate boundaries
+
+React presents editor, library, and replay state through typed local Tauri IPC. Tauri owns native dialogs and composes the Rust core, Windows adapter and infrastructure. Core owns lifecycle, approval and portable-workflow policy. Infra owns bounded local serialization and PDF rendering. Windows owns WGC capture and native input. UI click markers are presentation metadata. PDF draws them separately from sanitized pixels. Neither path participates in replay.
+
+RPL-002A desktop evidence is recorded in its dated implementation report. The RPL-002B and 0.1.0 release candidate desktop gates remain open. The controlled receiver and the qualified Excel profile are the supported replay targets. No runtime network service is part of the application architecture.
+
+## Architecture at a glance
+
+Arrows show runtime calls and adapter use. The crate dependency diagram above documents compile-time direction.
+
+```mermaid
+flowchart LR
+    UI["React workspace"] -->|"Typed local IPC"| APP["Tauri application"]
+    APP --> CORE["Rust core: workflow, state, approval"]
+    CORE -->|"Platform ports"| PLATFORM["Windows recording, capture, replay"]
+    CORE -->|"Infrastructure ports"| INFRA["Local library, ZIP packages, PDF"]
+```
+
+## RPL-003 and UX-003
+
+Replay discovery maintains generation-bound selections for each qualified profile. Windows Calculator binds a system ApplicationFrameHost root to one visible CoreWindow with the Microsoft Calculator package application identity. The content must own GUI focus and the click hit. Native validation retains exact geometry, DPI, display, intervention, approval and outcome checks. Calculator F8, incompatible recorded profiles, and clicks without recorded qualification remain manual.
+
+The Import and Export sidebar entries use existing package and export services. Saved exports load an exact Library ID and revision through a coordinator reservation. They never replace the open draft. The core rejects image-bearing exports of the current saved workflow while its redactions or screenshot removals remain unsaved.
+
+## RPL-004 and UX-004
+
+The Windows replay worker makes one foreground request after an approved executable action and released inputs. Its source must be the visible ShowHow owner. For an external observed input, it requests the reverse transition only while the bound target is still foreground. OS refusal leaves existing manual focus and timeout behavior in place. Focus requests neither arm native dispatch nor confirm outcomes. Existing quiet handoff, geometry, display, exact input observation and cancellation remain authoritative. [Windows foreground activation](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
+
+The Editor keeps one page heading and separates step numbers from instruction text. Replay keeps current approval and confirmation above a scrollable plan preview. Existing Save and Export actions, Library and sharing navigation are retained.

@@ -153,6 +153,53 @@ impl RecordingService {
         Ok(self.persistence_status())
     }
 
+    pub fn export_saved<T>(
+        &self,
+        repository: &dyn crate::WorkflowRepository,
+        revision: u64,
+        expected: &crate::StoredVersion,
+        include_images: bool,
+        write: impl FnOnce(crate::WorkflowData<crate::ScreenshotAsset>) -> Result<T, AppError>,
+    ) -> Result<T, AppError> {
+        let coordinator = &self.shared.coordinator;
+        {
+            let mut state = lock(coordinator);
+            let status = state.persistence_status();
+            if status.previous_pixels_may_be_sensitive
+                && status
+                    .stored
+                    .is_some_and(|version| version.id == expected.id)
+                && include_images
+            {
+                return Err(AppError::new(
+                    "export_saved_pixels",
+                    "The saved copy may still contain sensitive pixels. Save Workflow before exporting it with screenshots.",
+                ));
+            }
+            state.begin_persistence(revision, false, false)?;
+        }
+        let _lease = PersistenceLease(coordinator);
+        let (version, data) = repository.load(&expected.id)?;
+        if version != *expected {
+            return Err(AppError::STALE);
+        }
+        data.validate()?;
+        let mut bytes = 0;
+        let mut data = data.map_images(|image| {
+            bytes += image.asset.rgba.len();
+            if !image.asset.valid() || bytes > crate::capture::MAX_DRAFT_IMAGE_BYTES {
+                return Err(AppError::STORE_INVALID);
+            }
+            Ok(image.asset)
+        })?;
+        if !include_images {
+            for step in &mut data.steps {
+                step.image = None;
+            }
+        }
+        write(data)
+    }
+
     pub fn export_package<T>(
         &self,
         revision: u64,
