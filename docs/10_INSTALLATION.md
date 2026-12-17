@@ -4,11 +4,11 @@
 
 ShowHow was created by Ameen Maheen and is available under the [MIT License](../LICENSE).
 
-**Installer:** Use the verified setup and SHA-256 manifest in the [local submission packet](review-artifacts/2026-12-17/FINAL_DISTRIBUTION_REPORT.md#artifacts). The public GitHub Releases and direct download links will be added after publication and verification.
+**Download:** [ShowHow 0.1.0 Windows 11 x64 installer](https://github.com/ameenmaheen/showhow/raw/refs/heads/main/assets/release/v0.1.0/ShowHow_0.1.0_x64-setup.exe) · [SHA-256 manifest](https://github.com/ameenmaheen/showhow/raw/refs/heads/main/assets/release/v0.1.0/SHA256SUMS.txt) · [Third-party notices](https://github.com/ameenmaheen/showhow/raw/refs/heads/main/assets/release/v0.1.0/ShowHow-0.1.0-Third-Party-Notices.zip).
 
 Use Windows 11 x64 and a standard user account. The submission setup contains the Microsoft WebView2 Evergreen offline installer. ShowHow has no end-user Python, Node.js, Rust or developer tool prerequisite.
 
-1. Open PowerShell in the submission folder. Compare the 64-digit output of this command with the installer line of SHA256SUMS.txt:
+1. Download the installer and checksum manifest using the links above. Open PowerShell in their folder. Compare the 64-digit output of this command with the `ShowHow_0.1.0_x64-setup.exe` line in `SHA256SUMS.txt`:
 
    ```powershell
    Get-FileHash -Algorithm SHA256 .\ShowHow_0.1.0_x64-setup.exe

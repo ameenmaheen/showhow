@@ -1,0 +1,2 @@
+3853b6ccaf36cfa6230e1ddd22f992cefaff8cf8182cd743adb11b5eba47306a  ShowHow_0.1.0_x64-setup.exe
+b53e3359a65b47dd8b04a05595e15ecda9f048030b90db3f075ebd57a18c650b  ShowHow-0.1.0-Third-Party-Notices.zip

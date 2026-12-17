@@ -29,7 +29,7 @@ flowchart LR
 
 ## Download and installation
 
-ShowHow targets **Windows 11 x64**. The installer is unsigned, and clean-machine installation, launch, and removal of the final installer have not been tested. A public GitHub Release is not currently available. See the [release and distribution status](docs/review-artifacts/2026-12-17/FINAL_DISTRIBUTION_REPORT.md) before using a locally provided installer.
+ShowHow targets **Windows 11 x64**. Download the [ShowHow 0.1.0 installer](https://github.com/ameenmaheen/showhow/raw/refs/heads/main/assets/release/v0.1.0/ShowHow_0.1.0_x64-setup.exe), then verify it against the [SHA-256 manifest](https://github.com/ameenmaheen/showhow/raw/refs/heads/main/assets/release/v0.1.0/SHA256SUMS.txt). [Third-party notices](https://github.com/ameenmaheen/showhow/raw/refs/heads/main/assets/release/v0.1.0/ShowHow-0.1.0-Third-Party-Notices.zip) are available with the installer. The installer is unsigned. Clean-machine installation, launch, and removal of the final installer have not been tested. See the [release and distribution status](docs/review-artifacts/2026-12-17/FINAL_DISTRIBUTION_REPORT.md).
 
 - [Installation guide](docs/10_INSTALLATION.md): prerequisites, checksum verification, setup, and uninstall.
 - [User guide](docs/11_USER_GUIDE.md): recording, editing, redaction, saving, import/export, and replay.
